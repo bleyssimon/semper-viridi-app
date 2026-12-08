@@ -160,7 +160,7 @@ const val=id=>$('#'+id)?.value.trim()||'';const num=id=>Number($('#'+id)?.value)
 function closeMobileMenu(){document.body.classList.remove('mobile-menu-open');document.getElementById('mobileMore')?.setAttribute('aria-expanded','false')}
 function toggleMobileMenu(){const open=document.body.classList.toggle('mobile-menu-open');document.getElementById('mobileMore')?.setAttribute('aria-expanded',String(open))}
 function syncMobileNav(){const primary=new Set(['dashboard','calendar','jobs','entries']);document.querySelectorAll('.mobile-nav-btn[data-page]').forEach(btn=>{const active=btn.dataset.page===page;btn.classList.toggle('active',active);if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current')});document.getElementById('mobileMore')?.classList.toggle('active',!primary.has(page))}
-function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['hours','◴','Gepresteerde uren'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO');syncMobileNav()}
+function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['hours','◴','Gepresteerde uren'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO');syncMobileNav();updateMaintenanceTopAlert()}
 const card=(inner)=>`<section class="card">${inner}</section>`;
 function render(){try{nav();$('#content').innerHTML=({dashboard,calendar,tasks,clients,jobs,entries,hours,articles,quotes,invoices,machines,portal,settings})[page]()}catch(error){console.error('Scherm kon niet worden geladen:',error);$('#content').innerHTML=`<section class="card"><h2>Dit onderdeel kon niet geladen worden</h2><p>${esc(error?.message||'Onbekende fout')}</p><button class="secondary" data-page="dashboard">Terug naar overzicht</button></section>`;notice('Er is een fout opgetreden bij het laden van dit onderdeel.',true)}}
 const dateRows=(start,n)=>Array.from({length:n},(_,i)=>nextDate(start,i));
@@ -186,6 +186,7 @@ function dashboard(){
   </div>`;
  }).join('');
  const hoursToday=state.entries.filter(e=>e.date===today()&&canonicalKind(e.kind)==='hours'&&e.worker).reduce((sum,e)=>sum+(Number(e.qty)||0),0);
+ const maintAlerts=machineMaintenanceAlerts();
  return `${mode==='demo'?`<section class="card demo-banner" style="border-left:4px solid #347956"><strong>Oefenomgeving</strong><span class="demo-description"> · Fictieve klanten, werven en werkbonnen. Gebruik Instellingen om oefengegevens te laden.</span><span class="demo-mobile-help">Alleen fictieve gegevens</span><button class="secondary tiny" data-action="load-examples">Laad voorbeelden</button></section>`:''}
 
  <div class="home-layout">
@@ -193,7 +194,10 @@ function dashboard(){
    ${active.length?`<div class="home-deadline-list">${deadlines}</div>`:'<div class="home-empty-success">✓ Geen open deadlines. Alles is bijgewerkt.</div>'}
    <div class="home-panel-foot"><button class="ghost tiny" data-action="task">+ Deadline toevoegen</button></div>
    </section>
-   <div class="home-aside"><section class="card home-schedule"><div class="section-head"><h2>Planning</h2><button class="secondary tiny" data-page="calendar">Agenda</button></div>${schedule}</section>
+   <div class="home-aside">${maintAlerts.length?`<section class="card maintenance-dashboard"><div class="section-head"><h2>🔧 Machineonderhoud</h2><button class="secondary tiny" data-action="show-maintenance">Alle machines</button></div>
+  ${maintAlerts.slice(0,4).map(a=>`<button class="maintenance-alert-item" data-action="focus-machine" data-id="${esc(a.machine.id)}"><span class="maintenance-severity ${a.priority>=2?'is-due':'is-soon'}">${esc(a.label)}</span><span><strong>${esc(a.machine.name)} · ${machineServiceLabels[a.kind]}</strong><small>${esc(a.when)}</small></span><span aria-hidden="true">›</span></button>`).join('')}
+  ${maintAlerts.length>4?`<button class="secondary tiny" data-action="show-maintenance">Nog ${maintAlerts.length-4} meldingen</button>`:''}</section>`:''}
+  <section class="card home-schedule"><div class="section-head"><h2>Planning</h2><button class="secondary tiny" data-page="calendar">Agenda</button></div>${schedule}</section>
    <section class="card home-hours"><div><h3>Vandaag geregistreerd</h3><div class="home-hours-total">${hoursToday.toLocaleString('nl-BE',{maximumFractionDigits:2})} <small>persoonsuren</small></div></div><button class="secondary" data-page="hours">Uren per medewerker</button></section>
    </div>
  </div>`;
