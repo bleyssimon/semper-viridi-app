@@ -599,3 +599,20 @@
  .team-list-actions{gap:5px}
  .team-list-actions button{padding:7px;font-size:12px}
 }
+
+
+/* Individuele interne uurkost per medewerker */
+.team-list-identity{display:grid;min-width:0;gap:4px}
+.team-list-identity>strong{font-size:14px;overflow-wrap:anywhere}
+.team-list-identity small{font-size:12px;color:#427154}
+.team-add-control,.day-new-employee{grid-template-columns:minmax(0,1.3fr) minmax(110px,.65fr) auto}
+.team-add-control input[type="number"],.day-new-employee input[type="number"]{font-variant-numeric:tabular-nums}
+.day-person-rate{display:block;color:#31754d;font-size:11px;margin-top:3px;line-height:1.35}
+.day-close-cost{font:650 15px system-ui,-apple-system,sans-serif!important;color:#215b3c}
+.hours-worker-job-cost{color:#4b7957;font-size:11px;white-space:nowrap}
+.hours-worker-job-actions{flex-wrap:wrap}
+@media (max-width:767px){
+ .team-add-control,.day-new-employee{grid-template-columns:minmax(0,1fr)}
+ .hours-worker-job-cost{white-space:normal}
+ .hours-worker-details-title{line-height:1.5}
+}
