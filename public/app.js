@@ -458,9 +458,114 @@ document.addEventListener('input',e=>{
  const result=$('#nurserySprayResult');if(result)result.innerHTML=nurserySprayResultHtml();
 });
 
-// The chat is session-only. Only the optional, explicitly saved cultivation profile is stored.
+// Curated knowledge bank: exported files are parsed only in the browser.
+// Only manually saved notes are persisted, and only selected notes are sent to the AI.
+const nurseryKnowledgeMaxNotes=60,nurseryKnowledgeMaxNote=9000,nurseryKnowledgeMaxContext=10000;
+let nurseryKnowledgeSelected=new Set(),nurseryImportItems=[],nurseryImportQuery='',nurseryImportError='',nurseryImportBusy=false,nurseryImportGeneration=0;
+function resetNurseryKnowledge(){nurseryImportGeneration++;nurseryKnowledgeSelected.clear();nurseryImportItems=[];nurseryImportQuery='';nurseryImportError='';nurseryImportBusy=false;}
+function nurseryKnowledgeNotes(){return Array.isArray(state.settings?.nurseryKnowledge)?state.settings.nurseryKnowledge:[];}
+function nurseryKnowledgeContext(){
+ const notes=nurseryKnowledgeNotes().filter(n=>nurseryKnowledgeSelected.has(n.id));
+ const text=notes.map(n=>'['+n.title+' | '+(n.category||'Algemeen')+' | '+(n.date||'Datum niet ingevuld')+']\n'+n.text).join('\n\n---\n\n');
+ return {text,count:notes.length,tooLong:text.length>nurseryKnowledgeMaxContext};
+}
+function nurseryKnowledgeUi(){
+ const notes=nurseryKnowledgeNotes(),ctx=nurseryKnowledgeContext();
+ return `<section class="card nursery-knowledge"><div class="section-head"><div><h3>Mijn kennisbank</h3><p class="small muted">Bewaar eerdere adviezen, waarnemingen en geselecteerde ChatGPT-gesprekken. Online opgeslagen notities zijn beschikbaar op pc en gsm.</p></div><div class="toolbar"><button class="secondary" data-action="nursery-knowledge-new">+ Kennisnotitie</button><button class="secondary" data-action="nursery-knowledge-import">ChatGPT importeren</button></div></div><div class="nursery-knowledge-info"><strong>${notes.length} bewaarde notities · ${ctx.count} geselecteerd</strong><span class="small muted">${ctx.text.length.toLocaleString('nl-BE')} / ${nurseryKnowledgeMaxContext.toLocaleString('nl-BE')} tekens voor de volgende AI-vraag. Alleen aangevinkte notities worden meegestuurd; selectie blijft tijdens deze sessie.</span>${ctx.tooLong?'<p class="warning-box small">Te veel tekst geselecteerd. Vink minder notities aan of kort ze in voordat je een vraag verstuurt.</p>':''}</div>
+ ${notes.length?`<div class="nursery-knowledge-list">${notes.map(n=>`<div class="nursery-knowledge-row"><label class="nursery-knowledge-select"><input type="checkbox" class="nursery-knowledge-checkbox" data-id="${esc(n.id)}" ${nurseryKnowledgeSelected.has(n.id)?'checked':''} ${nurseryBusy?'disabled':''}><span><strong>${esc(n.title)}</strong><small>${esc(n.category||'Algemeen')} · ${esc(n.date||'Geen datum')} · ${n.text.length.toLocaleString('nl-BE')} tekens</small></span></label><div class="toolbar"><button class="ghost tiny" data-action="nursery-knowledge-edit" data-id="${esc(n.id)}">Bekijk / wijzig</button><button class="danger tiny" data-action="nursery-knowledge-delete" data-id="${esc(n.id)}">Verwijder</button></div></div>`).join('')}</div>`:'<p class="small muted">Nog geen kennisnotities. Begin met een gesprek over bijvoorbeeld plantplan, waterbeheer of onkruidbeheersing.</p>'}
+ <p class="small muted">Geen automatische synchronisatie met ChatGPT. Oude adviezen kunnen verouderd zijn; controleer actuele toelatingen en omstandigheden opnieuw.</p></section>`;
+}
+function nurseryKnowledgeEditor(note={}){
+ openModal(note.id?'Kennisnotitie wijzigen':'Nieuwe kennisnotitie',`<input id="knowledgeNoteId" type="hidden" value="${esc(note.id||'')}"><input id="knowledgeSourceId" type="hidden" value="${esc(note.sourceId||'')}"><input id="knowledgeSourceLabel" type="hidden" value="${esc(note.source||'Eigen notitie')}"><div class="form-grid">${field('Titel *','knowledgeTitle','text',note.title||'','maxlength="150"')}${field('Categorie','knowledgeCategory','text',note.category||'Teeltadvies','maxlength="80"')}${field('Datum bron of gesprek','knowledgeDate','date',note.date||today())}</div><label>Inhoud (max. 9.000 tekens)<textarea id="knowledgeText" maxlength="9000" rows="12" placeholder="Bewaar alleen feiten, afspraken en advies dat relevant is voor de kwekerij…">${esc(note.text||'')}</textarea></label>${note.truncated?'<p class="warning-box small">Dit gesprek was langer dan 9.000 tekens. Een ingekort fragment is ingevuld. Controleer en vat samen vóór opslaan.</p>':''}<p class="small muted">Bron: ${esc(note.source||'Eigen notitie')}. Controleer gevoelige gegevens en verouderde adviezen. Opslaan bewaart de notitie in je app, maar stuurt ze nog niet naar OpenAI.</p>${saveBtn('nursery-knowledge-save')}`);
+}
+function nurseryExportDate(value){const n=Number(value);if(!Number.isFinite(n)||n<=0)return '';try{return new Date(n<1e12?n*1000:n).toISOString().slice(0,10)}catch{return '';}}
+function nurseryReadExport(data){
+ const rows=Array.isArray(data)?data:Array.isArray(data?.conversations)?data.conversations:[];
+ // Only select actual conversation objects. Never include account/metadata files.
+ return rows.filter(x=>x&&typeof x==='object'&&(x.mapping&&typeof x.mapping==='object'||Array.isArray(x.messages))).slice(0,20000).map((entry,index)=>({key:String(entry.id||entry.conversation_id||'export-'+index).slice(0,150),title:String(entry.title||'Gesprek zonder titel').slice(0,150),date:nurseryExportDate(entry.create_time||entry.update_time),entry}));
+}
+function nurseryHistoryText(item){
+ const raw=item.entry;let messages=[];
+ if(raw.mapping&&typeof raw.mapping==='object'){
+  const map=raw.mapping,visited=new Set();let id=raw.current_node;
+  // Follow the chosen branch, so regenerated answers do not appear in duplicate.
+  if(typeof id==='string'&&map[id]){
+   while(id&&map[id]&&!visited.has(id)&&visited.size<10000){visited.add(id);const node=map[id];if(node.message)messages.push(node.message);id=node.parent;}
+   messages.reverse();
+  }else messages=Object.values(map).map(n=>n?.message).filter(Boolean).sort((a,b)=>(a.create_time||0)-(b.create_time||0));
+ }else if(Array.isArray(raw.messages))messages=raw.messages;
+ const pieces=[];
+ for(const m of messages){
+  const role=m.author?.role||m.role;if(role!=='user'&&role!=='assistant')continue;
+  const content=m.content;
+  const parts=Array.isArray(content?.parts)?content.parts:typeof content==='string'?[content]:typeof content?.text==='string'?[content.text]:[];
+  const text=parts.filter(p=>typeof p==='string').join('\n').trim();
+  if(text)pieces.push((role==='user'?'Simon / gebruiker':'AI')+': '+text);
+ }
+ return pieces.join('\n\n');
+}
+function nurseryNoteExcerpt(text){return text.length<=nurseryKnowledgeMaxNote?{text,truncated:false}:{text:text.slice(0,2900)+'\n\n[Een middendeel van het gesprek is weggelaten; controleer en vat samen.]\n\n'+text.slice(-5950),truncated:true};}
+function nurseryImportList(){
+ if(nurseryImportBusy)return '<p class="small muted" role="status">Export wordt lokaal gelezen…</p>';
+ if(nurseryImportError)return `<p class="warning-box small" role="alert">${esc(nurseryImportError)}</p>`;
+ if(!nurseryImportItems.length)return '<p class="small muted">Selecteer het conversations-JSON-bestand uit je uitgepakte ChatGPT-export.</p>';
+ const q=nurseryImportQuery.toLocaleLowerCase('nl-BE').trim(),found=nurseryImportItems.filter(x=>!q||x.title.toLocaleLowerCase('nl-BE').includes(q));
+ return `<p class="small muted">${found.length} gesprekken gevonden · maximaal 40 tegelijk weergegeven. Zoek op titel.</p><div class="nursery-import-list">${found.slice(0,40).map(x=>{const index=nurseryImportItems.indexOf(x),existing=nurseryKnowledgeNotes().some(n=>n.sourceId==='chatgpt:'+x.key);return `<div class="nursery-import-row"><div><strong>${esc(x.title)}</strong><small>${esc(x.date||'Geen datum')}${existing?' · al geïmporteerd':''}</small></div><button class="secondary tiny" data-action="nursery-knowledge-pick" data-index="${index}" ${existing?'disabled':''}>Selecteer</button></div>`}).join('')}</div>`;
+}
+function nurseryImportModal(){
+ openModal('ChatGPT-gesprekken selecteren',`<p>Download je ChatGPT-export, pak de ZIP uit en selecteer het JSON-bestand met gesprekken. De volledige export blijft op dit apparaat; alleen een door jou bekeken en opgeslagen notitie wordt in de bedrijfsdatabase bewaard.</p><p><a href="https://help.openai.com/en/articles/7260999-exporting-your-chatgpt-history-and-data" target="_blank" rel="noopener noreferrer">ChatGPT-export aanvragen ↗</a></p><label>Gesprekkenbestand (JSON, maximaal 40 MB)<input type="file" id="nurseryImportFile" accept=".json,application/json"></label><label>Zoek een gesprek<input id="nurseryImportQuery" type="search" value="${esc(nurseryImportQuery)}" placeholder="Bijv. drainage, plantafstand, onkruid"></label><div id="nurseryImportResults">${nurseryImportList()}</div><div class="toolbar"><button class="ghost" data-action="nursery-knowledge-forget-export">Exporteerbestand uit geheugen wissen</button><button class="secondary" data-action="close-modal">Sluiten</button></div>`);
+}
+async function nurseryImportFile(file){
+ if(!file)return;
+ if(file.size>40*1024*1024){nurseryImportGeneration++;nurseryImportBusy=false;nurseryImportItems=[];nurseryImportError='Dit bestand is groter dan 40 MB. Importeer een kleiner gesprekkenbestand of plak een geselecteerd gesprek als notitie.';$('#nurseryImportResults').innerHTML=nurseryImportList();return;}
+ const epoch=nurseryEpoch,generation=++nurseryImportGeneration; nurseryImportBusy=true;nurseryImportItems=[];nurseryImportError='';$('#nurseryImportResults').innerHTML=nurseryImportList();
+ try{const parsed=JSON.parse(await file.text());if(epoch!==nurseryEpoch||generation!==nurseryImportGeneration)return;nurseryImportItems=nurseryReadExport(parsed);if(!nurseryImportItems.length)nurseryImportError='Geen herkenbare gesprekken gevonden. Kies het gesprekken-JSON-bestand, niet een accountbestand of de ZIP.';}
+ catch{if(epoch===nurseryEpoch&&generation===nurseryImportGeneration)nurseryImportError='Dit bestand kon niet als gesprekken-JSON worden gelezen.';}
+ finally{if(epoch===nurseryEpoch&&generation===nurseryImportGeneration){nurseryImportBusy=false;const el=$('#nurseryImportResults');if(el)el.innerHTML=nurseryImportList();}}
+}
+async function nurseryKnowledgeAction(name,btn){
+ if(name==='nursery-knowledge-new'){nurseryKnowledgeEditor();return;}
+ if(name==='nursery-knowledge-import'){nurseryImportModal();return;}
+ if(name==='nursery-knowledge-forget-export'){nurseryImportGeneration++;nurseryImportBusy=false;nurseryImportItems=[];nurseryImportQuery='';nurseryImportError='';nurseryImportModal();return;}
+ if(name==='nursery-knowledge-pick'){
+  const item=nurseryImportItems[Number(btn.dataset.index)];if(!item)return;
+  const sourceId='chatgpt:'+item.key;
+  if(nurseryKnowledgeNotes().some(n=>n.sourceId===sourceId))return notice('Dit gesprek staat al in je kennisbank.',true);
+  const excerpt=nurseryNoteExcerpt(nurseryHistoryText(item));if(!excerpt.text)return notice('Geen tekst gevonden in dit gesprek.',true);
+  nurseryKnowledgeEditor({title:item.title,date:item.date,sourceId,source:'ChatGPT-export',...excerpt});return;
+ }
+ if(name==='nursery-knowledge-save-chat'){
+  if(!nurseryMessages.length||nurseryBusy)return;
+  const excerpt=nurseryNoteExcerpt(nurseryMessages.map(m=>(m.role==='user'?'Gebruiker':'AI')+': '+m.text).join('\n\n'));
+  nurseryKnowledgeEditor({title:(nurseryMessages.find(m=>m.role==='user')?.text||'AI-gesprek').slice(0,150),source:'Kwekerij-assistent',...excerpt});return;
+ }
+ if(name==='nursery-knowledge-edit'){const note=nurseryKnowledgeNotes().find(n=>n.id===btn.dataset.id);if(note)nurseryKnowledgeEditor(note);return;}
+ if(name==='nursery-knowledge-delete'){
+  if(!confirm('Deze kennisnotitie definitief uit je app verwijderen?'))return;
+  const id=btn.dataset.id,ok=await commit(s=>{s.settings.nurseryKnowledge=(s.settings.nurseryKnowledge||[]).filter(n=>n.id!==id)});
+  if(ok){nurseryKnowledgeSelected.delete(id);notice('Kennisnotitie verwijderd.');render();}return;
+ }
+ if(name==='nursery-knowledge-save'){
+  const id=val('knowledgeNoteId')||uid(),title=val('knowledgeTitle'),text=val('knowledgeText'),date=val('knowledgeDate'),category=val('knowledgeCategory'),sourceId=val('knowledgeSourceId'),source=val('knowledgeSourceLabel')||'Eigen notitie';
+  if(!title||!text||title.length>150||text.length>nurseryKnowledgeMaxNote)return notice('Vul titel en inhoud in (max. 9.000 tekens).',true);
+  if(date&&!financeValidDate(date))return notice('Kies een geldige brondatum.',true);
+  const exists=nurseryKnowledgeNotes().some(n=>n.id===id);
+  if(!exists&&nurseryKnowledgeNotes().length>=nurseryKnowledgeMaxNotes)return notice('Maximaal 60 kennisnotities. Kort de kennisbank in.',true);
+  if(sourceId&&nurseryKnowledgeNotes().some(n=>n.sourceId===sourceId&&n.id!==id))return notice('Dit gesprek is al geïmporteerd.',true);
+  const note={id,title,text,date,category:category.slice(0,80),sourceId:sourceId.slice(0,180),source:source.slice(0,80),updated:today()};
+  const ok=await commit(s=>{s.settings.nurseryKnowledge??=[];const at=s.settings.nurseryKnowledge.findIndex(n=>n.id===id);if(at>=0)s.settings.nurseryKnowledge[at]=note;else s.settings.nurseryKnowledge.push(note);});
+  if(ok){closeModal();notice('Kennisnotitie bewaard. Selecteer ze als je die wilt meenemen in een AI-vraag.');}return;
+ }
+}
+document.addEventListener('change',e=>{
+ if(e.target.id==='nurseryImportFile')nurseryImportFile(e.target.files?.[0]);
+ if(e.target.classList?.contains('nursery-knowledge-checkbox')){const id=e.target.dataset.id;if(e.target.checked)nurseryKnowledgeSelected.add(id);else nurseryKnowledgeSelected.delete(id);render();}
+});
+document.addEventListener('input',e=>{if(e.target.id==='nurseryImportQuery'){nurseryImportQuery=e.target.value;const el=$('#nurseryImportResults');if(el)el.innerHTML=nurseryImportList();}});
+
+// The chat is session-only. The optional profile and explicit knowledge notes can be saved.
 let nurseryMessages=[],nurseryDraft='',nurseryProfileDraft=null,nurseryIncludeProfile=true,nurserySearch=false,nurseryBusy=false,nurseryError='',nurseryEpoch=0;
-function resetNurserySession(){nurseryEpoch++;nurseryMessages=[];nurseryDraft='';nurseryProfileDraft=null;nurseryIncludeProfile=true;nurserySearch=false;nurseryBusy=false;nurseryError='';nurserySeasonMonth=today().slice(0,7);nurseryCrop='';nurserySprayDraft={};}
+function resetNurserySession(){nurseryEpoch++;nurseryMessages=[];nurseryDraft='';nurseryProfileDraft=null;nurseryIncludeProfile=true;nurserySearch=false;nurseryBusy=false;nurseryError='';nurserySeasonMonth=today().slice(0,7);nurseryCrop='';nurserySprayDraft={};resetNurseryKnowledge();}
 function nurseryProfile(){return nurseryProfileDraft??String(state.settings?.nurseryProfile??nurseryPlanText());}
 function nurseryAvailable(){return mode==='online'&&config.nurseryAiReady===true&&!!token;}
 function nurserySafeUrl(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
@@ -479,13 +584,14 @@ function nursery(){
  return `<div class="nursery-layout"><section class="card nursery-hero"><div><div class="eyebrow">SEMPER VIRIDI · BOOMKWEKERIJ</div><h2>Boomkwekerij</h2><p class="muted small">Maandadvies, voorraadvoorbereiding, plantplan en AI-teeltassistent.</p></div><span class="pill ${enabled?'':'amber'}">${enabled?'AI beschikbaar':'Nog niet geactiveerd'}</span></section>
  ${!enabled?`<section class="card nursery-config"><h3>Assistent activeren</h3><p>${mode==='demo'?'Meld je aan in je echte online app. In de demoversie worden geen AI-vragen verzonden.':'Voeg in Render een OpenAI API-sleutel toe als OPENAI_API_KEY en zet ENABLE_NURSERY_AI op true. De sleutel blijft uitsluitend op de server.'}</p><p class="small muted">De OpenAI API heeft aparte kosten van je ChatGPT-abonnement. Deze schermen werken ook zonder sleutel, maar er worden dan geen AI-antwoorden gegenereerd.</p></section>`:''}
  ${nurserySeasonUi(enabled)}
+ ${nurseryKnowledgeUi()}
  <section class="card nursery-profile"><h3>Mijn teeltprofiel</h3><p class="small muted">Vul bijvoorbeeld plantsoorten, percelen, grondtype, plantafstanden, irrigatie en machines in. Alleen deze tekst wordt meegestuurd wanneer jij dat aanvinkt.</p><label>Teeltgegevens<textarea id="nurseryProfile" maxlength="2500" rows="5" placeholder="Bijv. zandleem, 1,8 m bedden, haagplanten in vollegrond; peilgestuurde drainage…">${esc(profile)}</textarea></label><div class="toolbar"><button class="secondary" data-action="nursery-save-profile" ${saving||nurseryBusy?'disabled':''}>Profiel bewaren</button><label class="nursery-option"><input id="nurseryIncludeProfile" type="checkbox" ${nurseryIncludeProfile?'checked':''} ${nurseryBusy?'disabled':''}> Profiel meenemen</label></div></section>
- <section class="card nursery-chat"><div class="section-head"><div><h3>Gesprek</h3><p class="small muted">Dit AI-gesprek is tijdelijk. Je teeltprofiel en bewaarde voorbereidingen blijven wel beschikbaar.</p></div><button class="ghost tiny" data-action="nursery-clear" ${nurseryBusy?'disabled':''}>Nieuw gesprek</button></div><div class="nursery-thread" id="nurseryThread" role="log" aria-live="polite">${nurseryMessages.length?nurseryMessages.map(m=>`<article class="nursery-message ${m.role==='user'?'nursery-user':'nursery-assistant'}"><strong>${m.role==='user'?'Jij':'Kwekerij-assistent'}</strong>${m.role==='user'?'<div class="nursery-answer-text">'+esc(m.text)+'</div>':nurseryAnswerHtml(m)}</article>`).join(''):'<p class="small muted">Waar wil je vandaag mee aan de slag?</p>'}${nurseryBusy?'<div class="nursery-message nursery-assistant" role="status">Bezig met je vraag…</div>':''}</div>
+ <section class="card nursery-chat"><div class="section-head"><div><h3>Gesprek</h3><p class="small muted">Dit AI-gesprek is tijdelijk totdat je het als kennisnotitie bewaart. Je teeltprofiel en voorbereidingen blijven beschikbaar.</p></div><div class="toolbar"><button class="secondary tiny" data-action="nursery-knowledge-save-chat" ${nurseryBusy||!nurseryMessages.length?'disabled':''}>Bewaar gesprek</button><button class="ghost tiny" data-action="nursery-clear" ${nurseryBusy?'disabled':''}>Nieuw gesprek</button></div></div><div class="nursery-thread" id="nurseryThread" role="log" aria-live="polite">${nurseryMessages.length?nurseryMessages.map(m=>`<article class="nursery-message ${m.role==='user'?'nursery-user':'nursery-assistant'}"><strong>${m.role==='user'?'Jij':'Kwekerij-assistent'}</strong>${m.role==='user'?'<div class="nursery-answer-text">'+esc(m.text)+'</div>':nurseryAnswerHtml(m)}</article>`).join(''):'<p class="small muted">Waar wil je vandaag mee aan de slag?</p>'}${nurseryBusy?'<div class="nursery-message nursery-assistant" role="status">Bezig met je vraag…</div>':''}</div>
  ${!nurseryMessages.length?`<div class="nursery-prompts">${prompts.map((q,i)=>`<button class="secondary" data-action="nursery-prompt" data-question="${esc(q)}">${esc(q)}</button>`).join('')}</div>`:''}
  ${nurseryError?`<p class="warning-box small" role="alert">${esc(nurseryError)}</p>`:''}
  <label>Je vraag<textarea id="nurseryQuestion" maxlength="4500" rows="4" placeholder="Stel je vraag over de boomkwekerij…" ${nurseryBusy?'disabled':''}>${esc(nurseryDraft)}</textarea></label>
  <div class="nursery-send"><label class="nursery-option"><input id="nurserySearch" type="checkbox" ${nurserySearch?'checked':''} ${nurseryBusy?'disabled':''}> Actuele bronnen zoeken</label><button class="primary" data-action="nursery-send" ${!enabled||nurseryBusy?'disabled':''}>${nurseryBusy?'Even geduld…':'Vraag versturen'}</button></div>
- <p class="small muted">Je vraag, recente chatberichten en (indien aangevinkt) je teeltprofiel gaan naar OpenAI. Deel geen wachtwoorden, klantgegevens of andere gevoelige informatie. AI kan fouten maken; verifieer officiële toelatingen en veiligheidsadvies.</p></section></div>`;
+ <p class="small muted">Je vraag, recente chatberichten, gekozen kennisnotities en (indien aangevinkt) je teeltprofiel gaan naar OpenAI. Deel geen wachtwoorden, klantgegevens of andere gevoelige informatie. AI kan fouten maken; verifieer officiële toelatingen en veiligheidsadvies.</p></section></div>`;
 }
 function nurseryRecentMessages(){
  const list=nurseryMessages.slice(-12).map(m=>({role:m.role,text:m.text.slice(0,4500)}));
@@ -495,6 +601,7 @@ function nurseryRecentMessages(){
  return list;
 }
 async function nurseryAction(name,btn){
+ if(name.startsWith('nursery-knowledge-'))return nurseryKnowledgeAction(name,btn);
  if(name.startsWith('nursery-season-')||['nursery-month-advice','nursery-product-advice','nursery-save-preparation','nursery-remove-preparation'].includes(name))return nurserySeasonAction(name,btn);
  if(name==='nursery-prompt'){nurseryDraft=btn.dataset.question||'';nurseryError='';render();$('#nurseryQuestion')?.focus();return;}
  if(name==='nursery-clear'){if(nurseryBusy)return;if(nurseryMessages.length&&!confirm('Dit tijdelijke gesprek wissen?'))return;nurseryMessages=[];nurseryDraft='';nurseryError='';render();return;}
@@ -506,9 +613,10 @@ async function nurseryAction(name,btn){
  if(name==='nursery-send'){
   if(!nurseryAvailable()||nurseryBusy)return;
   const question=nurseryDraft.trim();if(!question)return notice('Typ eerst je vraag.',true);
+  const knowledge=nurseryKnowledgeContext();if(knowledge.tooLong)return notice('Te veel kennis geselecteerd. Vink minder notities aan of kort ze in.',true);
   const generation=nurseryEpoch;
   nurseryBusy=true;nurseryError='';nurseryMessages.push({role:'user',text:question});nurseryDraft='';
-  const body={messages:nurseryRecentMessages(),profile:nurseryIncludeProfile?nurseryProfile().slice(0,2500):'',search:nurserySearch};
+  const body={messages:nurseryRecentMessages(),profile:nurseryIncludeProfile?nurseryProfile().slice(0,2500):'',search:nurserySearch,...(knowledge.text?{knowledge:knowledge.text}:{})};
   if(page==='nursery')render();
   try{
    const answer=await api('/api/nursery/chat',{method:'POST',body:JSON.stringify(body)});

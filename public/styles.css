@@ -843,3 +843,16 @@
 .nursery-prep-row>div{min-width:0;overflow-wrap:anywhere}
 .nursery-prep-row small{display:block;color:var(--muted);margin:2px 0}
 @media(max-width:600px){.nursery-season-grid{grid-template-columns:1fr}.nursery-plan-metrics>div{padding:9px}.nursery-plan-metrics strong,.nursery-spray-results strong{font-size:20px}.nursery-month-controls{width:100%}.nursery-month-controls input{flex:1}.nursery-spray-results>div{padding:10px}}
+
+/* Private cultivation knowledge: curated notes and local export selection. */
+.nursery-knowledge{display:grid;gap:12px;min-width:0}
+.nursery-knowledge .section-head h3{margin:0}
+.nursery-knowledge-info{display:grid;gap:5px;border:1px solid #d5e5d6;border-radius:10px;padding:12px;background:#f1f7f0}
+.nursery-knowledge-list,.nursery-import-list{display:grid;gap:7px;max-height:420px;overflow:auto;overscroll-behavior:contain}
+.nursery-knowledge-row,.nursery-import-row{display:flex;align-items:center;justify-content:space-between;gap:9px;border:1px solid var(--border);border-radius:8px;padding:10px;min-width:0}
+.nursery-knowledge-select{display:flex;align-items:center;gap:9px;min-width:0;flex:1;cursor:pointer;color:var(--ink);font-size:13px}
+.nursery-knowledge-select input{width:20px;height:20px;margin:0;flex:0 0 20px;min-height:0;accent-color:var(--green)}
+.nursery-knowledge-select span,.nursery-import-row>div{min-width:0;overflow-wrap:anywhere}
+.nursery-knowledge-row small,.nursery-import-row small{display:block;color:var(--muted);font-size:11px;font-weight:400}
+.nursery-import-row button,.nursery-knowledge-row button{white-space:nowrap;min-height:38px}
+@media(max-width:600px){.nursery-knowledge-row{flex-wrap:wrap}.nursery-knowledge-select{flex-basis:100%}.nursery-knowledge-row .toolbar{margin-left:28px}.nursery-import-row button,.nursery-knowledge-row button{min-height:44px}.nursery-knowledge-list,.nursery-import-list{max-height:50dvh}}
