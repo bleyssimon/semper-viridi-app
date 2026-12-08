@@ -862,7 +862,46 @@ async function submit(kind){try{let done=false;const values={};if(kind==='event'
   if(done){if(entryEditorOrigin?.jobId===entry.jobId){selectedJobId=entry.jobId;page='jobs';jobTab=entryEditorOrigin.tab||'work';if(entry.partId)selectedSectionId=entry.partId}else{openWorkJob=entry.jobId;page='entries'}entryEditorOrigin=null}
  }
  if(kind==='article'){need(val('fName'),'Vul een artikelnaam in.');const article={name:val('fName'),kind:canonicalKind(val('fKind')),unit:val('fUnit')||'stuk',price:num('fPrice'),cost:num('fCost'),billableDefault:val('fArticleBilling')==='invoice'},editId=val('fArticleId');done=await commit(s=>{if(editId){const a=s.articles.find(x=>x.id===editId);if(!a)throw Error('Artikel niet gevonden');Object.assign(a,article)}else{s.articles.push({id:uid(),...article})}});if(done){page='articles'}}
- if(kind==='quote'){need(val('fClient')&&val('fTitle'),'Vul klant en omschrijving in.');const lines=[...document.querySelectorAll('.line-editor')].map(el=>({title:el.querySelector('.line-desc').value.trim(),qty:Number(el.querySelector('.line-qty').value),price:Number(el.querySelector('.line-price').value)})).filter(l=>l.title&&l.qty>0);need(lines.length,'Voeg minstens één geldige offertelijn toe.');done=await commit(s=>s.quotes.push({id:uid(),number:'OFF-'+(s.quotes.length+1).toString().padStart(4,'0'),clientId:val('fClient'),title:val('fTitle'),date:val('fDate'),lines,status:'concept',total:lines.reduce((x,l)=>x+l.qty*l.price,0)}))}
+ if(kind==='quote'){
+  const editId=val('fQuoteEditId'),revisionOf=val('fQuoteRevisionOf');
+  const clientId=val('fClient'),title=val('fTitle'),date=val('fDate');
+  need(state.clients.some(client=>client.id===clientId),'Kies een bestaande klant voor deze offerte.');
+  need(title.length>=2&&title.length<=300,'Vul een offerteomschrijving in van 2 tot 300 tekens.');
+  need(/^\d{4}-\d{2}-\d{2}$/.test(date)&&dateString(new Date(date+'T12:00:00'))===date,'Kies een geldige offertedatum.');
+  need(!(editId&&revisionOf),'Een bestaande offerte en een nieuwe herziening kunnen niet tegelijk opgeslagen worden.');
+  const rows=[...document.querySelectorAll('#quoteLines .line-editor')];
+  need(rows.length>0,'Voeg minstens één offertelijn toe.');
+  const lines=rows.map((row,index)=>{
+   const title=row.querySelector('.line-desc')?.value.trim()||'';
+   const qtyText=row.querySelector('.line-qty')?.value.trim()||'';
+   const priceText=row.querySelector('.line-price')?.value.trim()||'';
+   const qty=Number(qtyText),price=Number(priceText);
+   const label='Regel '+(index+1)+': ';
+   need(title.length>0&&title.length<=400,label+'vul een omschrijving in (max. 400 tekens).');
+   need(qtyText!==''&&Number.isFinite(qty)&&qty>0&&qty<=1000000,label+'vul een geldig aantal groter dan nul in.');
+   need(priceText!==''&&Number.isFinite(price)&&price>=0&&price<=10000000,label+'vul een geldige prijs in (nul is toegelaten).');
+   need(Math.abs(price*100-Math.round(price*100))<1e-7,label+'gebruik maximaal 2 decimalen voor de eenheidsprijs.');
+   return {title,qty,price:Math.round(price*100)/100};
+  });
+  const total=quoteTotal({lines});
+  need(Number.isFinite(total)&&total>=0&&total<=1000000000,'Het totaalbedrag is ongeldig of te groot.');
+  const update={clientId,title,date,lines,total};
+  done=await commit(current=>{
+   if(editId){
+    const original=current.quotes.find(q=>q.id===editId);
+    if(!original)throw Error('Offerte niet meer gevonden.');
+    if(original.status&&original.status!=='concept')throw Error('Deze offerte is al verzonden of aanvaard. Maak een herziening in plaats van het origineel te wijzigen.');
+    Object.assign(original,update,{updatedAt:new Date().toISOString()});
+   }else{
+    if(revisionOf&&!current.quotes.some(q=>q.id===revisionOf))throw Error('De oorspronkelijke offerte bestaat niet meer.');
+    current.quotes.push({
+     id:uid(),number:nextQuoteNumber(current.quotes),...update,status:'concept',
+     ...(revisionOf?{revisionOf}:{}),createdAt:new Date().toISOString()
+    });
+   }
+  });
+  if(done){page='quotes';notice(editId?'Offerte aangepast. De wijzigingen zijn opgeslagen.':revisionOf?'Nieuwe concept-herziening opgeslagen. De vorige offerte blijft behouden.':'Nieuwe offerte opgeslagen.');}
+ }
  if(kind==='invoice'){const c=val('fClient');need(c,'Selecteer een klant met open werkbonnen.');const jobIds=new Set(state.jobs.filter(j=>j.clientId===c).map(j=>j.id));const rows=state.entries.filter(e=>jobIds.has(e.jobId)&&!e.invoiced&&isBillable(e));need(rows.length,'Geen factureerbare werkbonregels voor deze klant. Interne kosten worden niet opgenomen.');const newId=uid();done=await commit(s=>{s.invoices.push({id:newId,number:'CONCEPT-'+(s.invoices.length+1).toString().padStart(4,'0'),clientId:c,date:val('fDate'),entryIds:rows.map(e=>e.id),total:rows.reduce((v,e)=>v+entryTotal(e),0),status:'concept'});s.entries.forEach(e=>{if(rows.some(r=>r.id===e.id))e.invoiced=true})})}
  if(kind==='machine'){
   need(val('fName'),'Vul een machinenaam in.');
