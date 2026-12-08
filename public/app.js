@@ -489,20 +489,38 @@ function knownTeamMembers(){
  return [...new Map(names.map(cleanEmployeeName).filter(name=>name&&employeeKey(name)!=='ikzelf').map(name=>[employeeKey(name),name])).values()]
   .sort((a,b)=>a.localeCompare(b,'nl'));
 }
+function employeeHasPersonalCost(name){
+ const key=employeeKey(name),rate=state.settings?.employeeHourlyCosts?.[key];
+ return rate!==undefined&&rate!==null&&rate!==''&&Number.isFinite(Number(rate))&&Number(rate)>=0;
+}
+function employeeHourlyCost(name){
+ if(employeeHasPersonalCost(name))return Number(state.settings.employeeHourlyCosts[employeeKey(name)]);
+ const fallback=Number(state.settings?.internalCost);
+ return Number.isFinite(fallback)&&fallback>=0?fallback:0;
+}
+function employeeCostFromInput(raw){
+ const value=String(raw??'').trim().replace(',','.');
+ if(!value||!/^(?:\\d+)(?:\\.\\d{1,2})?$/.test(value))throw Error('Vul een kostprijs per uur in met maximaal 2 decimalen.');
+ const number=Number(value);
+ if(!Number.isFinite(number)||number<0||number>10000)throw Error('De uurkostprijs moet tussen € 0 en € 10.000 liggen.');
+ return Math.round(number*100)/100;
+}
+function employeeCostText(name){return fmt(employeeHourlyCost(name))+'/u'}
 function teamLegacyHours(){
  return (state.entries||[]).filter(e=>canonicalKind(e.kind)==='hours'&&employeeKey(e.worker)==='ikzelf');
 }
 function openTeamManager(){
  const team=knownTeamMembers(),legacy=teamLegacyHours();
  openModal('Medewerkers beheren',`<div class="team-manage">
- <p class="small muted">Sla hier de namen op die je bij <strong>Dag afsluiten</strong> wilt kunnen kiezen. Ook je eigen naam voeg je gewoon als medewerker toe.</p>
+ <p class="small muted">Sla medewerkers op met een eigen <strong>interne kostprijs per uur</strong> voor de werfnacalculatie. Ook je eigen naam voeg je als medewerker toe. Dit is niet automatisch het bedrag dat op de factuur komt.</p>
  <div class="team-add-control">
   <label>Nieuwe medewerker<input id="teamNewName" maxlength="80" autocomplete="off" placeholder="Voor- en achternaam"></label>
+  <label>Interne kost/u (€)<input id="teamNewHourlyCost" type="number" step="0.01" min="0" max="10000" inputmode="decimal" value="${esc(state.settings.internalCost??0)}"></label>
   <button class="primary" data-action="team-add">+ Opslaan</button>
  </div>
  <div class="team-list">
   ${team.length?team.map(name=>`<div class="team-list-row">
-   <strong>${esc(name)}</strong>
+   <div class="team-list-identity"><strong>${esc(name)}</strong><small>${employeeCostText(name)} ${employeeHasPersonalCost(name)?'':'· standaardtarief'}</small></div>
    <div class="team-list-actions">
     <button class="secondary tiny" data-action="team-edit" data-name="${esc(name)}">Wijzig</button>
     <button class="danger tiny" data-action="team-remove" data-name="${esc(name)}">Verwijder</button>
@@ -516,16 +534,17 @@ function openTeamManager(){
  <label>Deze oude uren toewijzen aan<select id="teamLegacyTarget"><option value="">Kies medewerker…</option>${team.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('')}</select></label>
  <button class="secondary" data-action="team-assign-legacy" ${team.length?'':'disabled'}>Oude uren toewijzen</button>
  </div></div>`:''}
- <p class="small muted">Een medewerker uit de keuzelijst verwijderen wist nooit zijn of haar vroeger geregistreerde uren.</p>
+ <p class="small muted">Bij een wijziging van de uurkostprijs blijven bestaande uren en hun reeds geboekte kosten ongewijzigd. Nieuwe dagafsluitingen gebruiken het nieuwe tarief. Verwijderen uit de keuzelijst wist geen oude uren.</p>
  </div>`);
 }
 function openTeamRename(name){
  const old=knownTeamMembers().find(x=>employeeKey(x)===employeeKey(name));
  if(!old)return notice('Medewerker niet gevonden.',true);
  openModal('Naam medewerker wijzigen',`<div class="team-manage">
- <p class="small muted">De naam wordt ook bijgewerkt bij eerdere urenregistraties van deze medewerker, zodat zijn of haar maandtotalen samen blijven.</p>
+ <p class="small muted">Pas de naam en interne kostprijs per uur aan. Een naamswijziging werkt ook door in oude urenregistraties. Een prijswijziging geldt alleen voor nieuwe uren, niet met terugwerkende kracht.</p>
  <input type="hidden" id="teamOldName" value="${esc(old)}">
  <label>Naam medewerker<input id="teamRenameName" maxlength="80" value="${esc(old)}" autocomplete="off"></label>
+ <label>Interne kostprijs per uur (€)<input id="teamRenameHourlyCost" type="number" step="0.01" min="0" max="10000" inputmode="decimal" value="${esc(employeeHourlyCost(old))}"></label>
  <div class="toolbar">
  <button class="primary" data-action="team-save-rename">Naam wijzigen</button>
  <button class="secondary" data-action="team-manage">Terug</button>
@@ -539,16 +558,20 @@ function employeeNameError(value){
  if(['niet toegewezen','oude uren (nog toe te wijzen)'].includes(employeeKey(name)))return 'Deze naam is gereserveerd voor oude of niet-toegewezen uren. Kies de echte naam.';
  return '';
 }
-async function saveNewEmployee(raw){
+async function saveNewEmployee(raw,rawCost){
  const name=cleanEmployeeName(raw),error=employeeNameError(name);
  if(error){notice(error,true);return null}
  if(knownTeamMembers().some(n=>employeeKey(n)===employeeKey(name))){
   notice('Deze medewerker is al opgeslagen.',true);return null;
  }
+ let cost;
+ try{cost=employeeCostFromInput(rawCost)}catch(e){notice(e.message,true);return null}
  const saved=await commit(s=>{
   s.settings.teamMembers??=[];
   if(s.settings.teamMembers.some(n=>employeeKey(n)===employeeKey(name)))throw Error('Medewerker bestaat al.');
   s.settings.teamMembers.push(name);
+  s.settings.employeeHourlyCosts??={};
+  s.settings.employeeHourlyCosts[employeeKey(name)]=cost;
  });
  return saved?name:null;
 }
