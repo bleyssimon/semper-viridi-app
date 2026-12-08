@@ -72,7 +72,7 @@ async function clearExamples(){if(mode!=='demo')return notice('Dit kan alleen in
  if(ok)notice('Alle fictieve voorbeelden verwijderd. Eigen gegevens behouden.');
 }
 
-let hoursRange='week';
+let hoursMonth=today().slice(0,7),hoursWorkerKey=null;
 let state=initState(),revision=0,mode='demo',page='dashboard',view='week',cursor=today(),token='',refreshToken='',tokenExpiresAt=0,refreshInFlight=null,config={},saving=false,toastTimer,dialog=null,openWorkJob=null,taskFilter='open';
 // Session is only kept in memory: closing the tab requires a new login. No password is stored.
 function clearSession(){token='';refreshToken='';tokenExpiresAt=0}
@@ -198,20 +198,93 @@ function dashboard(){
    </div>
  </div>`;
 }
-function hours(){
- const t=today(),start=hoursRange==='week'?monday(t):hoursRange==='month'?t.slice(0,7)+'-01':'';
- const records=state.entries.filter(e=>canonicalKind(e.kind)==='hours'&&Number(e.qty)>0&&(!start||e.date>=start)&&(hoursRange!=='week'||e.date<=nextDate(start,6))&&(hoursRange!=='month'||e.date.slice(0,7)===t.slice(0,7))).slice().sort((a,b)=>b.date.localeCompare(a.date)||String(a.worker||'').localeCompare(String(b.worker||''),'nl'));
- const totals=new Map();for(const e of records){const person=(e.worker||'Niet toegewezen').trim()||'Niet toegewezen';totals.set(person,(totals.get(person)||0)+Number(e.qty||0))}
- const sum=records.reduce((n,e)=>n+Number(e.qty||0),0);
- const hoursFmt=n=>Number(n).toLocaleString('nl-BE',{maximumFractionDigits:2});
- return `<div class="section-head"><div><h2>Gepresteerde uren</h2><p class="small muted">Tijdregistraties per medewerker en per werf, ook van eerdere dagen</p></div><button class="primary" data-action="day-close">+ Dag afsluiten</button></div>
- <div class="hours-toolbar"><div class="toolbar">${[['week','Deze week'],['month','Deze maand'],['all','Alles']].map(([key,title])=>`<button class="${hoursRange===key?'primary':'secondary'} tiny" data-action="hours-filter" data-filter="${key}">${title}</button>`).join('')}</div>
- <div class="hours-total"><strong>${hoursFmt(sum)} uur</strong><span>${records.length} registraties</span></div></div>
- <div class="hours-person-grid">${[...totals.entries()].sort((a,b)=>b[1]-a[1]).map(([person,qty])=>`<section class="card hours-person"><span>${esc(person)}</span><strong>${hoursFmt(qty)} <small>uur</small></strong></section>`).join('')||'<section class="card"><p class="muted">Nog geen uren geregistreerd in deze periode.</p></section>'}</div>
- <section class="card hours-detail"><div class="section-head"><h3>Registraties</h3><span class="small muted">${records.length} regels</span></div>
- ${records.length?records.map(e=>`<div class="hours-entry"><div><strong>${esc(e.worker||'Niet toegewezen')}</strong><span>${niceDate(e.date)} · ${esc(jobName(e.jobId))}${e.note?' · '+esc(e.note):''}</span></div><div class="hours-entry-actions"><b>${hoursFmt(e.qty)} u</b><button class="ghost tiny" data-action="edit-entry" data-id="${esc(e.id)}">Wijzig</button></div></div>`).join(''):'<p class="muted">Nog geen registraties.</p>'}
- <p class="small muted">Uren uit Dag afsluiten staan ook bij Werkbonnen als interne regels. Ze komen niet automatisch op een factuur.</p></section>`;
+function hoursMonthlyData(month){
+ const peopleMap=new Map();
+ for(const entry of state.entries||[]){
+  if(canonicalKind(entry.kind)!=='hours'||typeof entry.date!=='string'||entry.date.slice(0,7)!==month)continue;
+  const quantity=Number(entry.qty);
+  if(!Number.isFinite(quantity)||quantity<=0)continue;
+  const name=String(entry.worker||'').trim().replace(/\s+/g,' ')||'Niet toegewezen';
+  const key=name.toLocaleLowerCase('nl-BE');
+  if(!peopleMap.has(key))peopleMap.set(key,{key,name,total:0,entries:[]});
+  const person=peopleMap.get(key);
+  person.total+=quantity;
+  person.entries.push(entry);
+ }
+ const people=[...peopleMap.values()].map(person=>{
+  const jobs=new Map(),days=new Set();
+  for(const entry of person.entries){
+   days.add(entry.date);
+   const job=state.jobs.find(j=>j.id===entry.jobId);
+   const jobKey=job?.id|| (entry.jobId?'ontbreekt:'+entry.jobId:'niet-gekoppeld');
+   if(!jobs.has(jobKey))jobs.set(jobKey,{
+    id:job?.id||'',title:job?.title|| (entry.jobId?'Werf niet meer gevonden':'Niet gekoppeld aan een werf'),
+    address:job?.address||'',total:0,entries:[]
+   });
+   const group=jobs.get(jobKey);
+   group.total+=Number(entry.qty);
+   group.entries.push(entry);
+  }
+  return {...person,days:days.size,jobs:[...jobs.values()].map(job=>({
+   ...job,entries:job.entries.sort((a,b)=>b.date.localeCompare(a.date)||String(a.id).localeCompare(String(b.id)))
+  })).sort((a,b)=>b.total-a.total||a.title.localeCompare(b.title,'nl'))};
+ }).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'nl'));
+ return {people,total:people.reduce((sum,p)=>sum+p.total,0),registrations:people.reduce((sum,p)=>sum+p.entries.length,0)};
 }
+
+function hoursMonthShift(month,step){
+ const date=new Date(month+'-01T12:00:00');
+ if(!Number.isFinite(date.getTime())||!Number.isInteger(step))return today().slice(0,7);
+ date.setMonth(date.getMonth()+step);
+ return dateString(date).slice(0,7);
+}
+
+function hours(){
+ const data=hoursMonthlyData(hoursMonth);
+ const hoursFmt=n=>Number(n).toLocaleString('nl-BE',{minimumFractionDigits:0,maximumFractionDigits:2});
+ const monthLabel=new Date(hoursMonth+'-01T12:00:00').toLocaleDateString('nl-BE',{month:'long',year:'numeric'});
+ return `<div class="section-head hours-heading"><div><h2>Gepresteerde uren</h2><p class="small muted">Maandtotaal per medewerker. Tik op iemand om de werven en werkdagen te zien.</p></div><button class="primary" data-action="day-close">+ Dag afsluiten</button></div>
+ <div class="hours-month-toolbar">
+  <div class="hours-month-navigation">
+   <button type="button" class="secondary" data-action="hours-month-nav" data-shift="-1" aria-label="Vorige maand">‹</button>
+   <strong>${esc(monthLabel)}</strong>
+   <button type="button" class="secondary" data-action="hours-month-nav" data-shift="1" aria-label="Volgende maand">›</button>
+  </div>
+  <button type="button" class="ghost tiny" data-action="hours-current-month">Deze maand</button>
+ </div>
+ <section class="card hours-month-card">
+  <div class="hours-month-summary">
+   <div><span class="small muted">Totaal ${esc(monthLabel)}</span><strong>${hoursFmt(data.total)} <small>persoonsuren</small></strong></div>
+   <div><span class="small muted">Medewerkers</span><strong>${data.people.length}</strong></div>
+   <div><span class="small muted">Registraties</span><strong>${data.registrations}</strong></div>
+  </div>
+  <div class="hours-month-persons">
+   ${data.people.length?data.people.map(person=>{
+    const expanded=person.key===hoursWorkerKey;
+    return `<section class="hours-worker-item ${expanded?'is-open':''}">
+     <button type="button" class="hours-worker-toggle" data-action="hours-worker" data-worker="${esc(person.key)}" aria-expanded="${expanded}">
+      <span class="hours-worker-identity"><strong>${esc(person.name)}</strong><small>${person.days} ${person.days===1?'werkdag':'werkdagen'} · ${person.jobs.length} ${person.jobs.length===1?'werf':'werven'}</small></span>
+      <span class="hours-worker-number"><b>${hoursFmt(person.total)} <small>uur</small></b><span aria-hidden="true">${expanded?'⌃':'⌄'}</span></span>
+     </button>
+     ${expanded?`<div class="hours-worker-details">
+      <div class="hours-worker-details-title">Gewerkt in ${esc(monthLabel)}</div>
+      ${person.jobs.map(job=>`<div class="hours-worker-job">
+       <div class="hours-worker-job-head"><div class="hours-worker-job-name"><strong>${esc(job.title)}</strong>${job.address?`<small>${esc(job.address)}</small>`:''}</div>
+        <div class="hours-worker-job-actions"><b>${hoursFmt(job.total)} u</b>${job.id?`<button class="ghost tiny" data-action="hours-open-job" data-id="${esc(job.id)}">Open werf</button>`:''}</div>
+       </div>
+       <div class="hours-worker-dates">${job.entries.map(entry=>`<div class="hours-worker-date">
+         <div><span>${niceDate(entry.date)}</span>${entry.note?`<small>${esc(entry.note)}</small>`:''}</div>
+         <div class="hours-worker-date-actions"><b>${hoursFmt(entry.qty)} u</b>${entry.id?`<button class="ghost tiny" data-action="edit-entry" data-id="${esc(entry.id)}">Wijzig</button>`:''}</div>
+        </div>`).join('')}</div>
+      </div>`).join('')}
+     </div>`:''}
+    </section>`;
+   }).join(''):'<div class="hours-month-empty"><strong>Nog geen gepresteerde uren</strong><p class="small muted">Voor deze maand zijn er nog geen uren geregistreerd. Kies een andere maand of gebruik Dag afsluiten.</p></div>'}
+  </div>
+  <p class="small muted hours-month-foot">Ook uren uit Werkbonnen worden meegeteld. Registraties zonder medewerker staan onder ‘Niet toegewezen’. Alleen interne registraties uit Dag afsluiten worden niet automatisch gefactureerd.</p>
+ </section>`;
+}
+
 function monday(date){const d=new Date(date+'T12:00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);return dateString(d)}
 function calendar(){const start=monday(cursor);const days=dateRows(start,7);const controls=`<div class="calendar-controls"><div class="toolbar"><button class="secondary tiny" data-action="cal-prev">←</button><button class="ghost tiny" data-action="cal-today">Vandaag</button><button class="secondary tiny" data-action="cal-next">→</button><strong>${view==='week'?niceDate(start)+' – '+niceDate(days[6]):new Date(cursor+'T12:00:00').toLocaleDateString('nl-BE',{month:'long',year:'numeric'})}</strong></div><div class="toolbar"><button class="${view==='week'?'primary':'secondary'} tiny" data-action="cal-week">Week</button><button class="${view==='month'?'primary':'secondary'} tiny" data-action="cal-month">Maand</button><button class="primary tiny" data-action="quick">+ Afspraak</button></div></div>`;
 let body='';if(view==='week'){body=`<div class="calendar"><div class="cal-head">Uur</div>${days.map(d=>`<div class="cal-head">${weekdays[new Date(d+'T12:00:00').getDay()]}<br>${niceDate(d)}</div>`).join('')}${Array.from({length:15},(_,h)=>{const hour=h+6;return `<div class="cal-time">${String(hour).padStart(2,'0')}:00</div>${days.map(d=>`<div class="cal-cell ${d===today()?'today':''}" data-action="calendar-cell" data-date="${d}" data-time="${String(hour).padStart(2,'0')}:00">${itemEvents(d).filter(e=>e.kind==='deadline'?(hour===6):(Number((e.start||'06').slice(0,2))===hour)).map(eventChip).join('')}</div>`).join('')}`}).join('')}</div>`}else{const first=new Date(cursor+'T12:00:00');first.setDate(1);const gridStart=monday(dateString(first));body=`<div class="month-grid">${['ma','di','wo','do','vr','za','zo'].map(d=>`<div class="cal-head">${d}</div>`).join('')}${Array.from({length:42},(_,i)=>{const d=nextDate(gridStart,i);return `<div class="day-cell ${d.slice(0,7)===cursor.slice(0,7)?'':'outside'} ${d===today()?'today':''}" data-action="calendar-cell" data-date="${d}"><div class="day-number">${Number(d.slice(8))}</div>${itemEvents(d).map(eventChip).join('')}</div>`}).join('')}</div>`}return card(`${controls}${body}<p class="small muted">Klik op een leeg tijdvak of dag om een afspraak te maken. Taken met deadlines verschijnen in oranje. Weekweergave toont 06:00–21:00.</p>`)}
@@ -692,7 +765,22 @@ async function action(name,btn){const id=btn.dataset.id;
  if(name==='add-day-person'){$('#dayPersonRows')?.insertAdjacentHTML('beforeend',dayPersonRow());return}
  if(name==='remove-day-person'){btn.closest('.day-person-row')?.remove();updateDayHoursTotal();return}
  if(name==='save-day-close'){await saveDayClose();return}
- if(name==='hours-filter'){hoursRange=btn.dataset.filter;page='hours';render();return}
+ if(name==='hours-month-nav'){
+  const shift=Number(btn.dataset.shift);
+  if(![-1,1].includes(shift))return;
+  hoursMonth=hoursMonthShift(hoursMonth,shift);hoursWorkerKey=null;page='hours';render();return
+ }
+ if(name==='hours-current-month'){hoursMonth=today().slice(0,7);hoursWorkerKey=null;page='hours';render();return}
+ if(name==='hours-worker'){
+  const key=btn.dataset.worker;
+  if(!hoursMonthlyData(hoursMonth).people.some(person=>person.key===key))return;
+  hoursWorkerKey=hoursWorkerKey===key?null:key;page='hours';render();return
+ }
+ if(name==='hours-open-job'){
+  if(!state.jobs.some(job=>job.id===id))return notice('Werf niet meer gevonden.',true);
+  selectedJobId=id;jobTab='work';page='jobs';render();
+  if(window.innerWidth<=767)window.scrollTo(0,0);return
+ }
  if(name==='close-mobile-menu'){closeMobileMenu();return}
  if(name==='open-client'){selectedClientId=id;clientTab='details';clientSearch='';page='clients';render();return}
  if(name==='edit-client'){makeForm('client',{id});return}
