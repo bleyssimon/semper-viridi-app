@@ -259,9 +259,6 @@ function jobPackingUi(job,eventId='',place='prep'){
  const counts=prepTotals(job);
  const parts=(job.parts||[]).filter(p=>(p.packing||[]).length);
  const data=`data-id="${esc(job.id)}" data-event="${esc(eventId)}" data-place="${esc(place)}"`;
- const groups=[
-  ...(job.packing||[]).length?['Algemeen voor deze werf']:[],
- ];
  const general=(job.packing||[]).length?`<div class="prep-group"><h4>Algemeen voor deze werf</h4>${prepRows(job.packing,job.id,'job','',eventId,place)}</div>`:'';
  const partGroups=parts.map(part=>`<div class="prep-group"><h4>${esc(part.name)} <small>(${(part.packing||[]).filter(x=>x.done).length}/${(part.packing||[]).length})</small></h4>${prepRows(part.packing,job.id,'part',part.id,eventId,place)}</div>`).join('');
  const packOptions=materialPacks().map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
@@ -287,6 +284,10 @@ function openJobPrep(jobId,eventId=''){
   ${event&&eventPacking.length?`<section class="prep-panel"><div class="section-head"><h3>Extra voor deze afspraak</h3><span class="pill">${ready}/${eventPacking.length} klaar</span></div>${eventPacking.map(x=>`<div class="packing-row"><label class="packing-check"><input type="checkbox" data-action="toggle-packing" data-id="${esc(event.id)}" data-item="${esc(x.id)}" data-return="prep" ${x.done?'checked':''}><span class="${x.done?'strike':''}">${esc(x.title)}</span></label></div>`).join('')}</section>`:''}
   ${event?`<button class="secondary wide" data-action="open-event" data-id="${esc(event.id)}">Bekijk afspraak en extra materialen</button>`:''}
   </div>`);
+}
+function refreshPrepView(btn){
+ const jobId=btn.dataset.id,eventId=btn.dataset.event||'',place=btn.dataset.place||'prep';
+ if(place==='event'&&eventId)openEventDetail(eventId);else openJobPrep(jobId,eventId);
 }
 function partProgress(part){const list=part.packing||[];const done=list.filter(x=>x.done).length;return {total:list.length,done,pct:list.length?Math.round(done/list.length*100):0}}
 function partUi(j){const parts=jobParts(j), selected=parts.find(p=>p.id===selectedSectionId);
@@ -491,6 +492,65 @@ function downloadBackup(){const blob=new Blob([JSON.stringify({exportedAt:new Da
 async function importBackup(file){try{const j=JSON.parse(await file.text());need(j.state&&Array.isArray(j.state.clients)&&Array.isArray(j.state.events),'Ongeldige Semper Viridi back-up.');if(!confirm('Dit vervangt alle huidige gegevens. Heb je eerst een back-up gemaakt?'))return;await commit(s=>{for(const k of Object.keys(initState()))s[k]=j.state[k]??initState()[k]});notice('Back-up geïmporteerd.')}catch(e){notice(e.message,true)}}
 async function action(name,btn){const id=btn.dataset.id;
  if(name==='mobile-menu'){toggleMobileMenu();return}
+
+ if(name==='job-prep'){openJobPrep(id,btn.dataset.event||'');return}
+ if(name==='prep-open-job'){closeModal();selectedJobId=id;selectedSectionId=null;jobTab='parts';page='jobs';render();if(window.innerWidth<=767)window.scrollTo(0,0);return}
+ if(name==='prep-day-close'){openDayClose(id,btn.dataset.date||today());return}
+ if(name==='prep-toggle'){
+  const source=btn.dataset.source,partId=btn.dataset.part,itemId=btn.dataset.item;
+  await commit(s=>{
+   const job=s.jobs.find(j=>j.id===id);if(!job)throw Error('Werf niet gevonden.');
+   const list=source==='part'?job.parts?.find(p=>p.id===partId)?.packing:source==='job'?job.packing:null;
+   if(!Array.isArray(list))throw Error('De materiaallijst bestaat niet meer.');
+   const item=list.find(x=>x.id===itemId);if(!item)throw Error('Dit materiaal bestaat niet meer.');
+   item.done=!item.done;
+  });
+  refreshPrepView(btn);return
+ }
+ if(name==='prep-add'){
+  const title=val('prepNewItem');if(!title||title.length>120)return notice('Vul materiaal in (maximaal 120 tekens).',true);
+  const added=await commit(s=>{
+   const job=s.jobs.find(j=>j.id===id);if(!job)throw Error('Werf niet gevonden.');
+   job.packing??=[];
+   if(job.packing.some(x=>x.title.trim().toLocaleLowerCase('nl-BE')===title.toLocaleLowerCase('nl-BE')))throw Error('Dit materiaal staat al op de algemene werflijst.');
+   job.packing.push({id:uid(),title,done:false});
+  });
+  if(added){refreshPrepView(btn);notice('Materiaal toegevoegd aan de werflijst.')}return
+ }
+ if(name==='prep-add-pack'){
+  const pack=materialPacks().find(x=>x.id===val('prepPackSelect'));
+  if(!pack)return notice('Kies eerst een bestaand materiaalpakket.',true);
+  let added=0;
+  const ok=await commit(s=>{
+   const job=s.jobs.find(j=>j.id===id);if(!job)throw Error('Werf niet gevonden.');
+   job.packing??=[];
+   const existing=new Set([...job.packing,...(job.parts||[]).flatMap(p=>p.packing||[])].map(x=>x.title.trim().toLocaleLowerCase('nl-BE')));
+   for(const name of pack.items){const title=String(name).trim(),key=title.toLocaleLowerCase('nl-BE');if(title&&!existing.has(key)){job.packing.push({id:uid(),title,done:false});existing.add(key);added++}}
+  });
+  if(ok){refreshPrepView(btn);notice(added?added+' materialen toegevoegd.':'Alle materialen staan al op je werflijst.')}return
+ }
+ if(name==='prep-reset'){
+  if(!confirm('Nieuwe laadronde starten? Alle afgevinkte materialen op deze werf worden opnieuw niet-afgevinkt. De lijst zelf blijft bewaard.'))return;
+  const ok=await commit(s=>{
+   const job=s.jobs.find(j=>j.id===id);if(!job)throw Error('Werf niet gevonden.');
+   for(const item of job.packing||[])item.done=false;
+   for(const part of job.parts||[])for(const item of part.packing||[])item.done=false;
+   const evt=s.events.find(e=>e.id===btn.dataset.event&&e.jobId===id);
+   if(evt)for(const item of evt.packing||[])item.done=false;
+  });
+  if(ok){refreshPrepView(btn);notice('Nieuwe laadronde gestart. De checklist is terug leeg.')}return
+ }
+ if(name==='prep-copy'){
+  const job=state.jobs.find(j=>j.id===id);if(!job)return;
+  const groups=[['Algemeen',job.packing||[]],...(job.parts||[]).filter(p=>(p.packing||[]).length).map(p=>[p.name,p.packing])];
+  const event=state.events.find(e=>e.id===btn.dataset.event&&e.jobId===id);if(event&&(event.packing||[]).length)groups.push(['Extra voor afspraak',event.packing]);
+  const lines=[job.title,job.address||'',event?'Afspraak: '+niceDate(event.date):'',
+   ...groups.flatMap(([label,items])=>['',label,...items.map(x=>`${x.done?'☑':'☐'} ${x.title}`)])].filter(Boolean).join('\n');
+  try{await navigator.clipboard.writeText(lines);notice('Meeneemlijst gekopieerd.')}
+  catch(e){openModal('Kopieer meeneemlijst',`<textarea rows="14" readonly>${esc(lines)}</textarea>`)}
+  return
+ }
+
  if(name==='day-close'){openDayClose();return}
  if(name==='add-day-person'){$('#dayPersonRows')?.insertAdjacentHTML('beforeend',dayPersonRow());return}
  if(name==='remove-day-person'){btn.closest('.day-person-row')?.remove();updateDayHoursTotal();return}
@@ -547,7 +607,7 @@ async function action(name,btn){const id=btn.dataset.id;
  if(name==='delete-event'){if(!confirm('Afspraak definitief verwijderen?'))return;const ok=await commit(s=>{s.events=s.events.filter(e=>e.id!==id)});if(ok)closeModal();return}
  if(name==='save-event-notes'){const note=val('detailNotes');const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);if(event)event.note=note});if(ok){openEventDetail(id);notice('Notities bewaard.')}return}
  if(name==='add-packing'){const title=val('packingNew');if(!title)return notice('Vul eerst het materiaal in.',true);const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);if(!event)throw Error('Afspraak niet gevonden');(event.packing??=[]).push({id:uid(),title,done:false})});if(ok){openEventDetail(id);notice('Toegevoegd aan de meeneemlijst.')}return}
- if(name==='toggle-packing'){const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);const item=(event?.packing||[]).find(x=>x.id===btn.dataset.item);if(!item)throw Error('Materiaal niet gevonden');item.done=!item.done});if(ok)openEventDetail(id);return}
+ if(name==='toggle-packing'){const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);const item=(event?.packing||[]).find(x=>x.id===btn.dataset.item);if(!item)throw Error('Materiaal niet gevonden');item.done=!item.done});if(ok){const evt=state.events.find(e=>e.id===id);if(btn.dataset.return==='prep'&&evt?.jobId)openJobPrep(evt.jobId,id);else openEventDetail(id)}return}
  if(name==='delete-packing'){const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);if(!event)throw Error('Afspraak niet gevonden');event.packing=(event.packing||[]).filter(x=>x.id!==btn.dataset.item)});if(ok)openEventDetail(id);return}
  if(name==='packing-template'){const template=['Werkhandschoenen','Meetlint','EHBO-set','Veiligheidsbril','Afvalzakken'];const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);if(!event)throw Error('Afspraak niet gevonden');event.packing??=[];for(const title of template){if(!event.packing.some(x=>x.title.toLowerCase()===title.toLowerCase()))event.packing.push({id:uid(),title,done:false})}});if(ok)openEventDetail(id);return}
  if(name==='toggle-job'){openWorkJob=openWorkJob===id?null:id;render();return}
