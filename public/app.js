@@ -525,20 +525,27 @@ function makeForm(action,context={}){
   <label>Brandstof<select id="fFuelType"><option value="diesel">Diesel</option><option value="benzine">Benzine</option><option value="geen">Geen brandstof</option></select></label>
   ${field('Verbruik (liter/uur of liter/100 km)','fFuelUse','number',m?.fuelUse??0,'min="0" step="0.1"')}
   ${field('Brandstofprijs excl. btw (€ / liter)','fFuelPrice','number',m?.fuelPrice??1.50,'min="0" step="0.01"')}
+  <label class="full">Standaardtarief voor deze machine<select id="fFuelMode">
+    <option value="include">Inclusief brandstof</option>
+    <option value="exclude">Exclusief brandstof</option>
+  </select></label>
   ${field('Jaarlijkse renting / lease (€)','fLeaseAnnual','number',m?.annualLease??0,'min="0" step="1"')}
   ${field('Gewenste brutomarge (%)','fMachineMargin','number',Math.round((m?.margin??0.30)*100),'min="0" max="90" step="1"')}
   <label class="full">Technische levensduur (indicatie / nota)<input id="fExpectedLife" value="${esc(m?.expectedLife||'')}" maxlength="160" placeholder="Bv. 6.000–10.000 draaiuren totaal"></label>
   </div>
   <div class="machine-form-preview" id="machineRatePreview">Vul de gegevens in om de prijs te berekenen.</div>
-  <p class="small muted">De berekening is een economische raming zonder bediener, geen boekhoudkundige afschrijving. Bij renting geldt de jaarhuur in plaats van afschrijving en kapitaalkost. Verbruik en onderhoud zijn schattingen totdat je eigen metingen hebt.</p>
+  <p class="small muted">Kies inclusief brandstof voor je volledige eigen machinekost, of exclusief wanneer brandstof afzonderlijk wordt aangerekend. Voeg brandstof niet nog eens toe aan een tarief dat ze al bevat. De tarieven zijn schattingen zonder bediener. Bij renting telt de jaarhuur in plaats van afschrijving en kapitaalkost.</p>
   ${saveBtn('save-machine')}</div>`);
   $('#fMachineUnit').value=m?.unit||'u';
   $('#fFuelType').value=m?.fuelType||'diesel';
   $('#fFunding').value=m?.funding||'purchase';
+  $('#fFuelMode').value=m?.fuelMode==='exclude'?'exclude':'include';
   const refresh=()=>{
-   const candidate={unit:val('fMachineUnit'),purchasePrice:num('fPurchasePrice'),residualValue:num('fResidualValue'),usefulYears:num('fUsefulYears'),annualUse:num('fAnnualUse'),fixedAnnual:num('fFixedAnnual'),maintenanceUnit:num('fMaintenanceUnit'),fuelUse:num('fFuelUse'),fuelPrice:num('fFuelPrice'),annualLease:num('fLeaseAnnual'),funding:val('fFunding'),margin:num('fMachineMargin')/100};
+   const candidate={unit:val('fMachineUnit'),purchasePrice:num('fPurchasePrice'),residualValue:num('fResidualValue'),usefulYears:num('fUsefulYears'),annualUse:num('fAnnualUse'),fixedAnnual:num('fFixedAnnual'),maintenanceUnit:num('fMaintenanceUnit'),fuelType:val('fFuelType'),fuelUse:num('fFuelUse'),fuelPrice:num('fFuelPrice'),fuelMode:val('fFuelMode'),annualLease:num('fLeaseAnnual'),funding:val('fFunding'),margin:num('fMachineMargin')/100};
    const rate=machineRate(candidate),el=$('#machineRatePreview');
-   if(el)el.innerHTML=rate?`<strong>Intern: ${fmt(rate.internal)}/${rate.unit}</strong><strong>Verkoop: ${fmt(rate.sale)}/${rate.unit}</strong>`:'Controleer aankoopwaarde, restwaarde, levensduur en jaarlijks gebruik.';
+   if(el)el.innerHTML=rate?`<div class="machine-preview-choice"><b>Standaard: ${rate.includeFuel?'incl. brandstof':'excl. brandstof'}</b><span>Intern: ${fmt(rate.internal)}/${rate.unit} · Verkoop: ${fmt(rate.sale)}/${rate.unit}</span></div>
+  <div><small>Inclusief brandstof</small><strong>Intern: ${fmt(rate.internalWithFuel)}/${rate.unit}</strong><strong>Verkoop: ${fmt(rate.saleWithFuel)}/${rate.unit}</strong></div>
+  <div><small>Exclusief brandstof</small><strong>Intern: ${fmt(rate.internalExFuel)}/${rate.unit}</strong><strong>Verkoop: ${fmt(rate.saleExFuel)}/${rate.unit}</strong></div>`:'Controleer aankoopwaarde, restwaarde, levensduur en jaarlijks gebruik.';
   };
   document.querySelector('.machine-form')?.addEventListener('input',refresh);
   document.querySelector('.machine-form')?.addEventListener('change',refresh);
@@ -579,11 +586,12 @@ async function submit(kind){try{let done=false;const values={};if(kind==='event'
    hours:num('fHours'),kilometres:num('fKilometres'),nextService:val('fService'),
    purchasePrice:num('fPurchasePrice'),residualValue:num('fResidualValue'),usefulYears:num('fUsefulYears'),
    annualUse:num('fAnnualUse'),fixedAnnual:num('fFixedAnnual'),maintenanceUnit:num('fMaintenanceUnit'),
-   fuelType:val('fFuelType'),fuelUse:num('fFuelUse'),fuelPrice:num('fFuelPrice'),
+   fuelType:val('fFuelType'),fuelUse:num('fFuelUse'),fuelPrice:num('fFuelPrice'),fuelMode:val('fFuelMode'),
    funding:val('fFunding'),annualLease:num('fLeaseAnnual'),
    margin:num('fMachineMargin')/100,expectedLife:val('fExpectedLife'),assumptions:false
   };
   need(['u','km'].includes(data.unit),'Kies een geldige eenheid.');
+  need(['include','exclude'].includes(data.fuelMode),'Kies inclusief of exclusief brandstof.');
   need(data.annualUse>0&&data.fixedAnnual>=0&&data.maintenanceUnit>=0&&data.fuelUse>=0&&data.fuelPrice>=0,'Vul geldige jaarlijkse gebruiks- en kostencijfers in.');
   need(data.margin>=0&&data.margin<.95,'Brutomarge moet tussen 0 en 94% liggen.');
   if(data.funding==='renting')need(data.annualLease>0,'Vul de totale jaarlijkse renting-/leasekost in.');
