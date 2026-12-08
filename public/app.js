@@ -352,7 +352,7 @@ const machineRatePresets=[["Holmac HZ30","Kluitsteker","u",30000,6000,10,100,250
  name:x[0],type:x[1],unit:x[2],purchasePrice:x[3],residualValue:x[4],
  usefulYears:x[5],annualUse:x[6],fixedAnnual:x[7],maintenanceUnit:x[8],
  fuelUse:x[9],fuelType:x[10],expectedLife:x[11],funding:'purchase',
- annualLease:0,margin:0.30,
+ annualLease:0,margin:0.30,fuelMode:'include',
  fuelPrice:x[10]==='benzine'?1.70:x[10]==='diesel'?1.50:0,
  assumptions:true,
 }));
@@ -360,15 +360,27 @@ function machineRate(m){
  const n=x=>Number(x)||0,unit=m.unit==='km'?'km':'u';
  const use=n(m.annualUse),years=n(m.usefulYears),price=n(m.purchasePrice),residual=n(m.residualValue);
  const margin=m.margin===undefined?0.30:n(m.margin);
- if(use<=0||margin<0||margin>=1||((m.funding||'purchase')==='purchase'&&(years<=0||price<=0||residual>price||residual<0)))return null;
- const depreciation=m.funding==='renting'?0:(price-residual)/years;
- const capital=m.funding==='renting'?0:(price+residual)/2*0.04;
- const lease=m.funding==='renting'?n(m.annualLease):0;
+ const funding=m.funding==='renting'?'renting':'purchase';
+ if(use<=0||margin<0||margin>=1||((funding==='purchase')&&(years<=0||price<=0||residual>price||residual<0)))return null;
+ const depreciation=funding==='renting'?0:(price-residual)/years;
+ const capital=funding==='renting'?0:(price+residual)/2*0.04;
+ const lease=funding==='renting'?n(m.annualLease):0;
  const fixed=(depreciation+capital+lease+n(m.fixedAnnual))/use;
- const fuel=n(m.fuelUse)*n(m.fuelPrice)/(unit==='km'?100:1);
+ // A towed implement or any machine marked 'geen' must not charge fuel again.
+ const fuel=m.fuelType==='geen'?0:n(m.fuelUse)*n(m.fuelPrice)/(unit==='km'?100:1);
  const maintenance=n(m.maintenanceUnit);
- const internal=fixed+fuel+maintenance;
- return {unit,depreciation,capital,fixed,fuel,maintenance,internal,sale:internal/(1-margin)};
+ const internalExFuel=fixed+maintenance;
+ const internalWithFuel=internalExFuel+fuel;
+ const saleExFuel=internalExFuel/(1-margin);
+ const saleWithFuel=internalWithFuel/(1-margin);
+ // Older records without fuelMode keep the existing inclusive-fuel behaviour.
+ const includeFuel=m.fuelMode!=='exclude';
+ return {
+  unit,depreciation,capital,fixed,fuel,maintenance,
+  internalExFuel,internalWithFuel,saleExFuel,saleWithFuel,includeFuel,
+  internal:includeFuel?internalWithFuel:internalExFuel,
+  sale:includeFuel?saleWithFuel:saleExFuel
+ };
 }
 function rateEuro(n){return fmt(n)}
 
@@ -377,7 +389,12 @@ function machines(){
   const logs=state.machineLogs.filter(x=>x.machineId===m.id),total=logs.reduce((sum,l)=>sum+Number(l.cost||0),0),rate=machineRate(m);
   const unit=rate?.unit||m.unit||'u';
   return card(`<div class="section-head"><div><h3>${esc(m.name)}</h3><span class="small muted">${esc(m.type||'Machine')}</span></div><span class="pill ${m.nextService&&m.nextService<today()?'red':'amber'}">${m.nextService?'Onderhoud '+niceDate(m.nextService):'Geen onderhoudsdatum'}</span></div>
-  ${rate?`<div class="machine-rate-cards"><div><small>Interne kostprijs</small><strong>${rateEuro(rate.internal)}<span>/${unit}</span></strong></div><div><small>Voorlopige verkoopprijs</small><strong>${rateEuro(rate.sale)}<span>/${unit}</span></strong></div></div><p class="small muted">Berekening: ${esc(m.annualUse)} ${unit}/jaar · onderhoud + brandstof inbegrepen · zonder bediener</p>`:'<div class="notice warn">Vul de kostenparameters in om een kostprijs per uur of kilometer te berekenen.</div>'}
+  ${rate?`<div class="machine-rate-cards"><div><small>Standaard interne kost</small><strong>${rateEuro(rate.internal)}<span>/${unit}</span></strong></div><div><small>Standaard verkoopprijs</small><strong>${rateEuro(rate.sale)}<span>/${unit}</span></strong></div></div>
+  <div class="machine-fuel-comparison" aria-label="Vergelijking met en zonder brandstof">
+    <div class="machine-fuel-option ${rate.includeFuel?'is-selected':''}"><strong>Met brandstof</strong><small>Intern: ${rateEuro(rate.internalWithFuel)}/${unit}</small><small>Verkoop: ${rateEuro(rate.saleWithFuel)}/${unit}</small>${rate.includeFuel?'<span class="machine-fuel-selected">Gekozen tarief</span>':''}</div>
+    <div class="machine-fuel-option ${!rate.includeFuel?'is-selected':''}"><strong>Zonder brandstof</strong><small>Intern: ${rateEuro(rate.internalExFuel)}/${unit}</small><small>Verkoop: ${rateEuro(rate.saleExFuel)}/${unit}</small>${!rate.includeFuel?'<span class="machine-fuel-selected">Gekozen tarief</span>':''}</div>
+  </div>
+  <p class="small muted">Geschatte brandstof: ${rateEuro(rate.fuel)}/${unit} · ${esc(m.annualUse)} ${unit}/jaar · zonder bediener</p>`:'<div class="notice warn">Vul de kostenparameters in om een kostprijs per uur of kilometer te berekenen.</div>'}
   <p class="small muted">${unit==='km'?esc(m.kilometres||0)+' km':esc(m.hours||0)+' draaiuren'} · ${fmt(total)} onderhoudskosten geregistreerd${m.expectedLife?' · '+esc(m.expectedLife):''}</p>
   <div class="toolbar"><button class="primary tiny" data-action="edit-machine" data-id="${esc(m.id)}">Wijzig kostprijs</button><button class="secondary tiny" data-action="machine-log" data-id="${esc(m.id)}">+ Onderhoud</button><button class="secondary tiny" data-action="machine-hours" data-id="${esc(m.id)}">${unit==='km'?'Kilometers':'Draaiuren'}</button></div>
   ${logs.slice(-3).reverse().map(l=>`<div class="list-row small"><span>${niceDate(l.date)} · ${esc(l.title)}</span><b>${fmt(l.cost)}</b></div>`).join('')}`);
