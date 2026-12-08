@@ -207,9 +207,10 @@ function hoursMonthlyData(month){
   const original=String(entry.worker||'').trim().replace(/\s+/g,' ')||'Niet toegewezen';
   const name=original.toLocaleLowerCase('nl-BE')==='ikzelf'?'Oude uren (nog toe te wijzen)':original;
   const key=name.toLocaleLowerCase('nl-BE');
-  if(!peopleMap.has(key))peopleMap.set(key,{key,name,total:0,entries:[]});
+  if(!peopleMap.has(key))peopleMap.set(key,{key,name,total:0,internalCostTotal:0,entries:[]});
   const person=peopleMap.get(key);
   person.total+=quantity;
+  person.internalCostTotal+=quantity*(Number.isFinite(Number(entry.cost))&&Number(entry.cost)>=0?Number(entry.cost):0);
   person.entries.push(entry);
  }
  const people=[...peopleMap.values()].map(person=>{
@@ -220,10 +221,11 @@ function hoursMonthlyData(month){
    const jobKey=job?.id|| (entry.jobId?'ontbreekt:'+entry.jobId:'niet-gekoppeld');
    if(!jobs.has(jobKey))jobs.set(jobKey,{
     id:job?.id||'',title:job?.title|| (entry.jobId?'Werf niet meer gevonden':'Niet gekoppeld aan een werf'),
-    address:job?.address||'',total:0,entries:[]
+    address:job?.address||'',total:0,internalCostTotal:0,entries:[]
    });
    const group=jobs.get(jobKey);
    group.total+=Number(entry.qty);
+   group.internalCostTotal+=Number(entry.qty)*(Number.isFinite(Number(entry.cost))&&Number(entry.cost)>=0?Number(entry.cost):0);
    group.entries.push(entry);
   }
   return {...person,days:days.size,jobs:[...jobs.values()].map(job=>({
@@ -268,10 +270,10 @@ function hours(){
       <span class="hours-worker-number"><b>${hoursFmt(person.total)} <small>uur</small></b><span aria-hidden="true">${expanded?'⌃':'⌄'}</span></span>
      </button>
      ${expanded?`<div class="hours-worker-details">
-      <div class="hours-worker-details-title">Gewerkt in ${esc(monthLabel)}</div>
+      <div class="hours-worker-details-title">Gewerkt in ${esc(monthLabel)} · Interne arbeidskost: ${fmt(person.internalCostTotal)} (geregistreerde tarieven)</div>
       ${person.jobs.map(job=>`<div class="hours-worker-job">
        <div class="hours-worker-job-head"><div class="hours-worker-job-name"><strong>${esc(job.title)}</strong>${job.address?`<small>${esc(job.address)}</small>`:''}</div>
-        <div class="hours-worker-job-actions"><b>${hoursFmt(job.total)} u</b>${job.id?`<button class="ghost tiny" data-action="hours-open-job" data-id="${esc(job.id)}">Open werf</button>`:''}</div>
+        <div class="hours-worker-job-actions"><b>${hoursFmt(job.total)} u</b><small class="hours-worker-job-cost">${fmt(job.internalCostTotal)} intern</small>${job.id?`<button class="ghost tiny" data-action="hours-open-job" data-id="${esc(job.id)}">Open werf</button>`:''}</div>
        </div>
        <div class="hours-worker-dates">${job.entries.map(entry=>`<div class="hours-worker-date">
          <div><span>${niceDate(entry.date)}</span>${entry.note?`<small>${esc(entry.note)}</small>`:''}</div>
@@ -282,7 +284,7 @@ function hours(){
     </section>`;
    }).join(''):'<div class="hours-month-empty"><strong>Nog geen gepresteerde uren</strong><p class="small muted">Voor deze maand zijn er nog geen uren geregistreerd. Kies een andere maand of gebruik Dag afsluiten.</p></div>'}
   </div>
-  <p class="small muted hours-month-foot">Ook uren uit Werkbonnen worden meegeteld. Registraties zonder medewerker staan onder ‘Niet toegewezen’. Alleen interne registraties uit Dag afsluiten worden niet automatisch gefactureerd.</p>
+  <p class="small muted hours-month-foot">De vermelde interne arbeidskosten gebruiken de kostprijs die bij elke urenregel is opgeslagen. Tariefwijzigingen gelden niet met terugwerkende kracht. Uren uit Dag afsluiten komen niet automatisch op een factuur.</p>
  </section>`;
 }
 
