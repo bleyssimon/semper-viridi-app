@@ -403,3 +403,34 @@
 @media (max-width:355px){
  .machine-rate-cards{grid-template-columns:1fr}
 }
+
+
+/* Fuel tariff comparison v3.12 */
+.machine-fuel-comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:9px 0}
+.machine-fuel-option{
+ display:flex;flex-direction:column;align-items:flex-start;gap:4px;
+ background:#fff;border:1px solid #e0e8e1;border-radius:10px;padding:12px;min-width:0;
+}
+.machine-fuel-option.is-selected{background:#f0f8f0;border-color:#79ac86}
+.machine-fuel-option>strong{font-size:13px;color:#234e37}
+.machine-fuel-option small{font-size:12px;color:#5d7566;line-height:1.45}
+.machine-fuel-selected{font-size:10px;font-weight:700;color:#226d46;margin-top:3px}
+.machine-form-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.machine-form-preview>div{display:grid;gap:5px;min-width:0}
+.machine-form-preview>div small{font-size:12px;color:#5b7866}
+.machine-form-preview>div strong{font-size:14px;overflow-wrap:anywhere}
+.machine-form-preview .machine-preview-choice{
+ grid-column:1/-1;border-bottom:1px solid #cce2d2;
+ padding-bottom:11px;display:grid;gap:3px;
+}
+.machine-preview-choice b{font-size:13px;color:#1c603e}
+.machine-preview-choice span{font-size:12px;color:#406f53}
+@media (max-width:767px){
+ .machine-fuel-comparison{gap:7px}
+ .machine-fuel-option{padding:10px}
+ .machine-fuel-option small{font-size:11px}
+ .machine-form-preview{grid-template-columns:1fr}
+}
+@media (max-width:355px){
+ .machine-fuel-comparison{grid-template-columns:1fr}
+}
