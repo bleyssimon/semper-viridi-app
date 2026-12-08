@@ -156,7 +156,10 @@ const partOptions=(jobId,selected='')=>`<option value="">Algemeen / geen werfdee
 const field=(label,id,type='text',value='',extra='')=>`<label>${label}<input id="${id}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 const select=(label,id,opts)=>`<label>${label}<select id="${id}">${opts}</select></label>`;
 const val=id=>$('#'+id)?.value.trim()||'';const num=id=>Number($('#'+id)?.value)||0;
-function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO')}
+function closeMobileMenu(){document.body.classList.remove('mobile-menu-open');document.getElementById('mobileMore')?.setAttribute('aria-expanded','false')}
+function toggleMobileMenu(){const open=document.body.classList.toggle('mobile-menu-open');document.getElementById('mobileMore')?.setAttribute('aria-expanded',String(open))}
+function syncMobileNav(){const primary=new Set(['dashboard','calendar','jobs','entries']);document.querySelectorAll('.mobile-nav-btn[data-page]').forEach(btn=>{const active=btn.dataset.page===page;btn.classList.toggle('active',active);if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current')});document.getElementById('mobileMore')?.classList.toggle('active',!primary.has(page))}
+function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO');syncMobileNav()}
 const card=(inner)=>`<section class="card">${inner}</section>`;
 function render(){try{nav();$('#content').innerHTML=({dashboard,calendar,tasks,clients,jobs,entries,articles,quotes,invoices,machines,portal,settings})[page]()}catch(error){console.error('Scherm kon niet worden geladen:',error);$('#content').innerHTML=`<section class="card"><h2>Dit onderdeel kon niet geladen worden</h2><p>${esc(error?.message||'Onbekende fout')}</p><button class="secondary" data-page="dashboard">Terug naar overzicht</button></section>`;notice('Er is een fout opgetreden bij het laden van dit onderdeel.',true)}}
 const dateRows=(start,n)=>Array.from({length:n},(_,i)=>nextDate(start,i));
@@ -331,6 +334,8 @@ async function showDispatches(){if(mode!=='online')return notice('Niet beschikba
 function downloadBackup(){const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),state},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='semper-viridi-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 async function importBackup(file){try{const j=JSON.parse(await file.text());need(j.state&&Array.isArray(j.state.clients)&&Array.isArray(j.state.events),'Ongeldige Semper Viridi back-up.');if(!confirm('Dit vervangt alle huidige gegevens. Heb je eerst een back-up gemaakt?'))return;await commit(s=>{for(const k of Object.keys(initState()))s[k]=j.state[k]??initState()[k]});notice('Back-up geïmporteerd.')}catch(e){notice(e.message,true)}}
 async function action(name,btn){const id=btn.dataset.id;
+ if(name==='mobile-menu'){toggleMobileMenu();return}
+ if(name==='close-mobile-menu'){closeMobileMenu();return}
  if(name==='open-client'){selectedClientId=id;clientTab='details';clientSearch='';page='clients';render();return}
  if(name==='edit-client'){makeForm('client',{id});return}
  if(name==='client-tab'){clientTab=btn.dataset.tab;render();return}
@@ -432,12 +437,14 @@ async function action(name,btn){const id=btn.dataset.id;
  if(name==='clear-examples'){await clearExamples();return}
  if(name==='reload'){if(mode==='online'){try{await loadRemote();render();notice('Online gegevens bijgewerkt.')}catch(e){notice(e.message,true)}}else{demo();notice('Demogegevens opnieuw geladen.')}return}
  if(name==='dispatches'){await showDispatches();return}
- if(name==='logout'){clearSession();state=initState();mode='demo';$('#app').classList.add('hidden');$('#login').classList.remove('hidden');return}
+ if(name==='logout'){closeMobileMenu();clearSession();state=initState();mode='demo';$('#app').classList.add('hidden');$('#login').classList.remove('hidden');return}
 }
 document.addEventListener('input',e=>{if(e.target.id==='clientSearch'){clientSearch=e.target.value;const cursor=e.target.selectionStart;render();const el=$('#clientSearch');el?.focus();el?.setSelectionRange(cursor,cursor)}});
-document.addEventListener('click',async e=>{const btn=e.target.closest('[data-page],[data-action]');if(!btn)return;if(btn.dataset.page){page=btn.dataset.page;render();return}if(btn.dataset.action){e.preventDefault();await action(btn.dataset.action,btn)}});
+document.addEventListener('click',async e=>{const btn=e.target.closest('[data-page],[data-action]');if(!btn)return;if(btn.dataset.page){closeMobileMenu();page=btn.dataset.page;render();return}if(btn.dataset.action){e.preventDefault();await action(btn.dataset.action,btn)}});
 document.addEventListener('change',e=>{if(e.target.id==='importFile'&&e.target.files?.[0])importBackup(e.target.files[0])});
 $('#loginBtn').addEventListener('click',login);$('#demoBtn').addEventListener('click',demo);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMobileMenu()});
+window.addEventListener('resize',()=>{if(window.innerWidth>767)closeMobileMenu()});
 start();
 
 
