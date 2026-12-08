@@ -434,3 +434,66 @@
 @media (max-width:355px){
  .machine-fuel-comparison{grid-template-columns:1fr}
 }
+
+
+/* v3.12: klein en groot machineonderhoud, waarschuwingen en verwijderen */
+.maintenance-top-alert{
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;
+ padding:8px 12px;border:1px solid #e6b16b;border-radius:9px;
+ background:#fff3dd;color:#835015;font-weight:700;font-size:12px;white-space:nowrap;
+}
+.maintenance-top-alert:hover{background:#ffead0}
+.maintenance-dashboard{padding:15px 18px}
+.maintenance-dashboard .section-head h2{margin:0;font-size:18px}
+.maintenance-overview{margin-bottom:15px}
+.maintenance-overview .section-head h2{margin:0}
+.maintenance-alert-item{
+ border:0;border-bottom:1px solid #e9eee8;background:transparent;
+ display:flex;align-items:center;gap:10px;width:100%;padding:11px 1px;text-align:left;
+ min-width:0;color:var(--ink);
+}
+.maintenance-alert-item:last-child{border-bottom:0}
+.maintenance-alert-item:hover{background:#f6faf4}
+.maintenance-alert-item>span:nth-child(2){min-width:0;flex:1;display:grid;gap:3px}
+.maintenance-alert-item strong{font-size:13px;overflow-wrap:anywhere}
+.maintenance-alert-item small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.maintenance-alert-item>span:last-child{font-size:20px;color:#8da299}
+.maintenance-severity{
+ display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
+ background:#e9f2e7;border-radius:7px;padding:5px 8px;
+ font-size:11px;font-weight:750;color:#356648;line-height:1.3;
+}
+.maintenance-severity.is-due{background:#fce5e0;color:#953d34}
+.maintenance-severity.is-soon{background:#fff0d4;color:#8b5a16}
+.maintenance-severity.is-planned{background:#e8f4e9;color:#34674b}
+.machine-item-card{scroll-margin-top:15px}
+.machine-maintenance-status{border:1px solid #e2eae2;border-radius:11px;overflow:hidden;margin:13px 0}
+.maintenance-status-row{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+ padding:11px 13px;background:#fcfdfc;border-bottom:1px solid #e7eee7;
+}
+.maintenance-status-row:last-child{border-bottom:0}
+.maintenance-status-content{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+.maintenance-status-content>strong{font-size:13px;color:#274d35}
+.maintenance-status-content small{width:100%;font-size:11px;color:var(--muted);line-height:1.3}
+.maintenance-status-row button{flex-shrink:0;min-height:38px;white-space:nowrap}
+.machine-item-actions{margin-top:12px}
+.machine-item-actions .danger{margin-left:auto}
+.maintenance-plan-settings{
+ border:1px solid #dfe9df;border-radius:10px;padding:12px 14px;
+ margin:7px 0;background:#f8fbf8;
+}
+.maintenance-plan-settings h4{margin:0 0 11px;font-size:16px;color:#22563b}
+.maintenance-plan-settings .form-grid{gap:12px}
+.maintenance-plan-settings label{font-size:12px}
+@media (max-width:767px){
+ .top-actions .maintenance-top-alert{grid-column:1/-1;width:100%;min-height:39px}
+ .maintenance-dashboard{padding:13px 14px}
+ .maintenance-alert-item{gap:7px;padding:10px 0}
+ .maintenance-severity{font-size:10px;padding:5px}
+ .maintenance-status-row{flex-direction:column;align-items:stretch;gap:8px;padding:10px}
+ .maintenance-status-row button{align-self:flex-end}
+ .machine-item-actions .danger{margin-left:0}
+ .machine-item-actions button{min-height:40px}
+ .maintenance-plan-settings{padding:10px}
+}
