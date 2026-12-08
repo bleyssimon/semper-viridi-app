@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: semper-viridi-app
+    runtime: node
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: ALLOWED_USER_EMAIL
+        value: info@semperviridi.be
+      - key: ENABLE_DEXXTER_SEND
+        value: 'false'
+      - key: SENDER_MAILBOX
+        value: info@semperviridi.be
+      - key: DEXXTER_INBOX
+        value: income.134732d37ccbb2@inbound.dexxter.be
