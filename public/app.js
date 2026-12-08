@@ -500,7 +500,7 @@ function employeeHourlyCost(name){
 }
 function employeeCostFromInput(raw){
  const value=String(raw??'').trim().replace(',','.');
- if(!value||!/^(?:\\d+)(?:\\.\\d{1,2})?$/.test(value))throw Error('Vul een kostprijs per uur in met maximaal 2 decimalen.');
+ if(!value||!/^(?:\d+)(?:\.\d{1,2})?$/.test(value))throw Error('Vul een kostprijs per uur in met maximaal 2 decimalen.');
  const number=Number(value);
  if(!Number.isFinite(number)||number<0||number>10000)throw Error('De uurkostprijs moet tussen € 0 en € 10.000 liggen.');
  return Math.round(number*100)/100;
@@ -599,15 +599,27 @@ function dayPersonRow(name=''){
  const ident=uid();
  const selected=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(name))||'';
  return `<div class="day-person-row" data-row="${esc(ident)}">
- <label>Medewerker<select class="day-person-name" aria-label="Kies medewerker"><option value="">Kies medewerker…</option>${knownTeamMembers().map(n=>`<option value="${esc(n)}" ${n===selected?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
+ <label>Medewerker<select class="day-person-name" aria-label="Kies medewerker"><option value="">Kies medewerker…</option>${knownTeamMembers().map(n=>`<option value="${esc(n)}" ${n===selected?'selected':''}>${esc(n)}</option>`).join('')}</select><small class="day-person-rate">${selected?employeeCostText(selected):'Kies een medewerker voor zijn uurkost'}</small></label>
  <label>Uren<input class="day-person-hours" inputmode="decimal" type="number" step="0.25" min="0" max="24" placeholder="bv. 7,5" aria-label="Gewerkte uren voor medewerker"></label>
  <button type="button" class="danger tiny day-remove-person" data-action="remove-day-person" title="Verwijder persoon uit deze registratie" aria-label="Verwijder persoon uit deze registratie">×</button></div>`;
 }
 
 function updateDayHoursTotal(){
  const el=$('#dayCloseTotal');if(!el)return;
- const total=[...document.querySelectorAll('.day-person-hours')].reduce((n,e)=>n+(Number(String(e.value||'0').replace(',','.'))||0),0);
- el.textContent=total.toLocaleString('nl-BE',{maximumFractionDigits:2})+' persoonsuren';
+ let totalHours=0,totalCost=0;
+ for(const row of document.querySelectorAll('.day-person-row')){
+  const name=row.querySelector('.day-person-name')?.value||'';
+  const qty=Number(String(row.querySelector('.day-person-hours')?.value||'0').replace(',','.'));
+  const valid=Number.isFinite(qty)&&qty>0?qty:0;
+  totalHours+=valid;
+  const stored=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(name));
+  if(stored)totalCost+=valid*employeeHourlyCost(stored);
+  const label=row.querySelector('.day-person-rate');
+  if(label)label.textContent=stored?'Interne uurkost: '+employeeCostText(stored):'Kies een medewerker voor zijn uurkost';
+ }
+ el.textContent=totalHours.toLocaleString('nl-BE',{maximumFractionDigits:2})+' persoonsuren';
+ const costNode=$('#dayCloseCostTotal');
+ if(costNode)costNode.textContent='Interne arbeidskosten: '+fmt(totalCost);
 }
 
 function openDayClose(jobId='',workDate=''){
@@ -619,13 +631,15 @@ function openDayClose(jobId='',workDate=''){
  <div id="dayPersonRows">${dayPersonRow()}</div>
  <div class="day-new-employee">
    <label>Nieuwe medewerker opslaan<input id="dayNewEmployeeName" maxlength="80" autocomplete="off" placeholder="Naam toevoegen aan medewerkerslijst"></label>
+   <label>Interne kost/u (€)<input id="dayNewEmployeeHourlyCost" type="number" step="0.01" min="0" max="10000" inputmode="decimal" value="${esc(state.settings.internalCost??0)}"></label>
    <button class="secondary" data-action="day-add-employee">+ Naam opslaan</button>
  </div>
  <p class="small muted">Kies een opgeslagen naam. Nieuwe namen blijven ook voor volgende werkdagen beschikbaar.</p>
  <label>Opmerking (optioneel)<textarea id="dayCloseNote" maxlength="250" rows="2" placeholder="Bijv. snoeiwerken en groenafval"></textarea></label>
- <div class="day-close-summary"><strong id="dayCloseTotal">0 persoonsuren</strong><span>Uren worden intern opgeslagen, niet automatisch gefactureerd. De standaard interne arbeidskost is een schatting.</span></div>
+ <div class="day-close-summary"><strong id="dayCloseTotal">0 persoonsuren</strong><strong class="day-close-cost" id="dayCloseCostTotal">Interne arbeidskosten: € 0</strong><span>Per medewerker wordt zijn opgeslagen interne uurkost gebruikt. Uren worden niet automatisch gefactureerd.</span></div>
  <button class="primary wide day-save" data-action="save-day-close">✓ Uren opslaan en dag afsluiten</button></div>`);
  if(jobId&&state.jobs.some(j=>j.id===jobId))$('#dayCloseJob').value=jobId;
+ updateDayHoursTotal();
 }
 
 async function saveDayClose(){
@@ -652,9 +666,10 @@ async function saveDayClose(){
   }
   const repeats=people.filter(p=>state.entries.some(e=>e.source==='day-close'&&e.jobId===jobId&&e.date===date&&e.worker?.toLocaleLowerCase('nl-BE')===p.name.toLocaleLowerCase('nl-BE')));
   if(repeats.length&&!confirm('Voor '+repeats.map(x=>x.name).join(', ')+' zijn voor deze werf en datum al uren geregistreerd. Wil je extra uren toevoegen?'))return;
-  const batch=uid(),cost=Number(state.settings.internalCost)||0;
+  const batch=uid();
   const saved=await commit(s=>{
    for(const p of people){
+    const cost=employeeHourlyCost(p.name);
     s.entries.push({id:uid(),jobId,date,kind:'hours',source:'day-close',dayCloseId:batch,worker:p.name,title:'Gepresteerde uren',qty:p.qty,price:0,cost,includeOnInvoice:false,invoiced:false,note});
    }
   });
@@ -879,15 +894,16 @@ async function action(name,btn){const id=btn.dataset.id;
 
  if(name==='team-manage'){openTeamManager();return}
  if(name==='team-add'){
-  const added=await saveNewEmployee(val('teamNewName'));
+  const added=await saveNewEmployee(val('teamNewName'),val('teamNewHourlyCost'));
   if(added){openTeamManager();notice(added+' toegevoegd aan de medewerkerslijst.')}
   return
  }
  if(name==='day-add-employee'){
-  const added=await saveNewEmployee(val('dayNewEmployeeName'));
+  const added=await saveNewEmployee(val('dayNewEmployeeName'),val('dayNewEmployeeHourlyCost'));
   if(added){
    refreshDayEmployeeOptions(added);
    const input=$('#dayNewEmployeeName');if(input)input.value='';
+   updateDayHoursTotal();
    notice(added+' opgeslagen en geselecteerd.');
   }
   return
@@ -897,6 +913,8 @@ async function action(name,btn){const id=btn.dataset.id;
   const old=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(val('teamOldName')));
   const name=cleanEmployeeName(val('teamRenameName'));
   if(!old)return notice('Oorspronkelijke medewerker niet meer gevonden.',true);
+  let cost;
+  try{cost=employeeCostFromInput(val('teamRenameHourlyCost'))}catch(e){return notice(e.message,true)}
   const error=employeeNameError(name);
   if(error)return notice(error,true);
   if(employeeKey(name)!==employeeKey(old)&&knownTeamMembers().some(n=>employeeKey(n)===employeeKey(name)))return notice('Een andere medewerker heeft deze naam al.',true);
@@ -905,6 +923,9 @@ async function action(name,btn){const id=btn.dataset.id;
    if(index<0)throw Error('Medewerker niet gevonden.');
    if(s.settings.teamMembers.some((n,i)=>i!==index&&employeeKey(n)===employeeKey(name)))throw Error('Deze naam bestaat al.');
    s.settings.teamMembers[index]=name;
+   s.settings.employeeHourlyCosts??={};
+   delete s.settings.employeeHourlyCosts[employeeKey(old)];
+   s.settings.employeeHourlyCosts[employeeKey(name)]=cost;
    for(const entry of s.entries||[])if(canonicalKind(entry.kind)==='hours'&&employeeKey(entry.worker)===employeeKey(old))entry.worker=name;
   });
   if(saved){
@@ -917,7 +938,10 @@ async function action(name,btn){const id=btn.dataset.id;
   const person=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(btn.dataset.name));
   if(!person)return notice('Medewerker niet meer gevonden.',true);
   if(!confirm('Medewerker “'+person+'” uit de keuzelijst verwijderen? Eerder geregistreerde uren blijven behouden.'))return;
-  const saved=await commit(s=>{s.settings.teamMembers=(s.settings.teamMembers||[]).filter(n=>employeeKey(n)!==employeeKey(person))});
+  const saved=await commit(s=>{
+   s.settings.teamMembers=(s.settings.teamMembers||[]).filter(n=>employeeKey(n)!==employeeKey(person));
+   if(s.settings.employeeHourlyCosts)delete s.settings.employeeHourlyCosts[employeeKey(person)];
+  });
   if(saved){openTeamManager();notice('Medewerker uit de keuzelijst verwijderd. Bestaande uren blijven behouden.')}
   return
  }
@@ -1061,7 +1085,10 @@ async function action(name,btn){const id=btn.dataset.id;
 }
 document.addEventListener('input',e=>{if(e.target.closest('.day-person-row'))updateDayHoursTotal();if(e.target.id==='clientSearch'){clientSearch=e.target.value;const cursor=e.target.selectionStart;render();const el=$('#clientSearch');el?.focus();el?.setSelectionRange(cursor,cursor)}});
 document.addEventListener('click',async e=>{const btn=e.target.closest('[data-page],[data-action]');if(!btn)return;if(btn.dataset.page){closeMobileMenu();page=btn.dataset.page;render();if(window.innerWidth<=767)window.scrollTo(0,0);return}if(btn.dataset.action){e.preventDefault();await action(btn.dataset.action,btn)}});
-document.addEventListener('change',e=>{if(e.target.id==='importFile'&&e.target.files?.[0])importBackup(e.target.files[0])});
+document.addEventListener('change',e=>{
+ if(e.target.closest('.day-person-row')&&e.target.classList.contains('day-person-name'))updateDayHoursTotal();
+ if(e.target.id==='importFile'&&e.target.files?.[0])importBackup(e.target.files[0]);
+});
 $('#loginBtn').addEventListener('click',login);$('#demoBtn').addEventListener('click',demo);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMobileMenu()});
 window.addEventListener('resize',()=>{if(window.innerWidth>767)closeMobileMenu()});
