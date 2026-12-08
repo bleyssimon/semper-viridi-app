@@ -644,7 +644,22 @@ function makeForm(action,context={}){
   document.querySelector('.machine-form')?.addEventListener('change',refresh);
   refresh();
  }
- if(action==='machine-log'){openModal('Machineonderhoud / kost',`<input type="hidden" id="fMachineId" value="${esc(context.id)}"><div class="form-grid">${field('Datum','fDate','date',today())}${field('Omschrijving *','fTitle')}${field('Bedrag (€)','fCost','number',0,'min="0" step="0.01"')}</div>${saveBtn('save-machine-log')}`)}
+ if(action==='machine-log'){
+  const m=state.machines.find(x=>x.id===context.id);
+  if(!m)return notice('Machine niet gevonden.',true);
+  const unit=machineReadingUnit(m);
+  openModal('Onderhoud registreren · '+m.name,`<input type="hidden" id="fMachineId" value="${esc(m.id)}">
+   <div class="form-grid">
+    <label>Soort registratie<select id="fServiceType"><option value="minor">Klein onderhoud</option><option value="major">Groot onderhoud</option><option value="other">Overige herstelling of kost</option></select></label>
+    ${field('Datum *','fDate','date',today())}
+    ${field('Tellerstand bij de beurt ('+unit+')','fServiceReading','number',machineReading(m),'min="0" step="0.1"')}
+    ${field('Omschrijving *','fTitle','text','','placeholder="Bv. olie en filters vervangen"')}
+    ${field('Bedrag excl. btw (€)','fCost','number',0,'min="0" step="0.01"')}
+   </div>
+   <p class="small muted">Klein en groot onderhoud hebben elk een eigen schema. Als je een beurt registreert, plant de app de volgende volgens het ingestelde interval. Een grote beurt zet de kleine beurt niet automatisch terug. Andere herstellingen verzetten geen onderhoudsinterval.</p>
+   ${saveBtn('save-machine-log')}`);
+  $('#fServiceType').value=['minor','major','other'].includes(context.serviceType)?context.serviceType:'other';
+ }
  if(action==='machine-hours'){
   let m=state.machines.find(x=>x.id===context.id);
   if(!m)return notice('Machine niet gevonden.',true);
@@ -703,7 +718,33 @@ async function submit(kind){try{let done=false;const values={};if(kind==='event'
    else s.machines.push({id:uid(),...data});
   });
  }
- if(kind==='machine-log'){need(val('fTitle'),'Vul een omschrijving in.');done=await commit(s=>s.machineLogs.push({id:uid(),machineId:val('fMachineId'),date:val('fDate'),title:val('fTitle'),cost:num('fCost')}))}
+ if(kind==='machine-log'){
+  const id=val('fMachineId'),m=state.machines.find(x=>x.id===id);
+  need(m,'Machine bestaat niet meer.');
+  const serviceType=val('fServiceType'),date=val('fDate'),title=val('fTitle'),cost=num('fCost');
+  const rawReading=val('fServiceReading'),reading=Number(rawReading);
+  need(['minor','major','other'].includes(serviceType),'Kies het soort onderhoud.');
+  need(date&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&dateString(new Date(date+'T12:00:00'))===date,'Kies een geldige onderhoudsdatum.');
+  need(title,'Vul een omschrijving in.');
+  need(rawReading!==''&&Number.isFinite(reading)&&reading>=0,'Vul een geldige tellerstand in.');
+  need(cost>=0,'Onderhoudskosten mogen niet negatief zijn.');
+  done=await commit(s=>{
+   const machine=s.machines.find(x=>x.id===id);
+   if(!machine)throw Error('Machine bestaat niet meer.');
+   const unit=machineReadingUnit(machine);
+   if(unit==='km')machine.kilometres=Math.max(reading,Number(machine.kilometres)||0);
+   else machine.hours=Math.max(reading,Number(machine.hours)||0);
+   s.machineLogs.push({id:uid(),machineId:id,date,title,cost,serviceType,reading,unit});
+   if(serviceType==='minor'||serviceType==='major'){
+    const plan=machine.maintenancePlans?.[serviceType];
+    if(plan){
+     plan.lastDate=date;plan.lastAt=reading;
+     plan.nextAt=Number(plan.everyUnits)>0?reading+Number(plan.everyUnits):null;
+     plan.nextDate=Number(plan.everyMonths)>0?machineAddMonths(date,Number(plan.everyMonths)):'';
+    }
+   }
+  });
+ }
  if(kind==='machine-hours'){
   done=await commit(s=>{const m=s.machines.find(x=>x.id===val('fMachineId'));if(!m)throw Error('Machine niet gevonden.');if(m.unit==='km')m.kilometres=num('fKilometres');else m.hours=num('fHours');m.nextService=val('fService')});
  }
@@ -719,6 +760,28 @@ async function importBackup(file){try{const j=JSON.parse(await file.text());need
 async function action(name,btn){const id=btn.dataset.id;
  if(name==='mobile-menu'){toggleMobileMenu();return}
  if(name==='edit-machine'){makeForm('machine',{id});return}
+ if(name==='machine-log'){makeForm('machine-log',{id,serviceType:btn.dataset.serviceType});return}
+ if(name==='delete-machine'){
+  const machine=state.machines.find(m=>m.id===id);
+  if(!machine)return notice('Machine niet gevonden.',true);
+  if(state.entries.some(e=>e.machineId===id))return notice('Deze machine heeft gekoppelde werkbonnen. Verwijderen is geblokkeerd om je werfgegevens te beschermen.',true);
+  const logs=state.machineLogs.filter(l=>l.machineId===id).length;
+  if(!confirm('Machine “'+machine.name+'” definitief verwijderen?'+(logs?' Ook '+logs+' onderhoudsregistraties worden gewist.':'')+' Dit kan niet worden teruggedraaid.'))return;
+  const ok=await commit(s=>{
+   if(s.entries.some(e=>e.machineId===id))throw Error('Machine is gekoppeld aan een werkbon.');
+   s.machines=s.machines.filter(m=>m.id!==id);
+   s.machineLogs=s.machineLogs.filter(l=>l.machineId!==id);
+  });
+  if(ok)notice('Machine verwijderd uit het machinepark.');return
+ }
+ if(name==='show-maintenance'||name==='focus-machine'){
+  page='machines';render();
+  if(name==='focus-machine'){
+   const target=[...document.querySelectorAll('.machine-item-card')].find(x=>x.dataset.machineId===id);
+   target?.scrollIntoView?.({behavior:'smooth',block:'start'});
+  }else if(window.innerWidth<=767)window.scrollTo(0,0);
+  return
+ }
  if(name==='seed-machines'){
   const known=new Set(state.machines.map(m=>String(m.name||'').toLocaleLowerCase('nl-BE').replace(/[^a-z0-9]/g,'')));
   const additions=machineRatePresets.filter(m=>!known.has(m.name.toLocaleLowerCase('nl-BE').replace(/[^a-z0-9]/g,'')));
