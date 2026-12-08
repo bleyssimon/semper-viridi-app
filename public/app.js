@@ -523,8 +523,8 @@ function makeForm(action,context={}){
    const rate=machineRate(candidate),el=$('#machineRatePreview');
    if(el)el.innerHTML=rate?`<strong>Intern: ${fmt(rate.internal)}/${rate.unit}</strong><strong>Verkoop: ${fmt(rate.sale)}/${rate.unit}</strong>`:'Controleer aankoopwaarde, restwaarde, levensduur en jaarlijks gebruik.';
   };
-  $('#modalBody').addEventListener('input',refresh);
-  $('#modalBody').addEventListener('change',refresh);
+  document.querySelector('.machine-form')?.addEventListener('input',refresh);
+  document.querySelector('.machine-form')?.addEventListener('change',refresh);
   refresh();
  }
  if(action==='machine-log'){openModal('Machineonderhoud / kost',`<input type="hidden" id="fMachineId" value="${esc(context.id)}"><div class="form-grid">${field('Datum','fDate','date',today())}${field('Omschrijving *','fTitle')}${field('Bedrag (€)','fCost','number',0,'min="0" step="0.01"')}</div>${saveBtn('save-machine-log')}`)}
