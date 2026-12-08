@@ -3,6 +3,7 @@ import express from 'express';
 import PDFDocument from 'pdfkit';
 import crypto from 'node:crypto';
 import {createClient} from '@supabase/supabase-js';
+import {createNurseryHandler,nurseryEnabled} from './nursery-ai.js';
 
 const app=express();
 app.disable('x-powered-by');
@@ -103,8 +104,9 @@ app.get('/api/portal/:token',async(req,res)=>{
  // Only non-sensitive public summaries; no internal costs, full notes, other customers.
  res.json({client:{name:client.name},jobs:jobs.map(j=>({id:j.id,title:j.title,status:j.status})),events:(st.events||[]).filter(e=>e.clientId===link.client_id||ids.has(e.jobId)).map(e=>({date:e.date,start:e.start,title:e.title})),quotes:(st.quotes||[]).filter(q=>q.clientId===link.client_id&&q.status==='sent').map(q=>({number:q.number,date:q.date,total:q.total,status:q.status})),invoices:(st.invoices||[]).filter(i=>i.clientId===link.client_id&&i.status==='final').map(i=>({number:i.number,date:i.date,total:i.total,status:i.status}))});
 });
-app.get('/api/config',(req,res)=>res.json({supabaseUrl:process.env.SUPABASE_URL||'',supabaseAnonKey:process.env.SUPABASE_ANON_KEY||'',sender:process.env.SENDER_MAILBOX||'',available:process.env.ENABLE_DEXXTER_SEND==='true'&&missing.length===0,cloudReady:!!(supabase&&authClient)}));
+app.get('/api/config',(req,res)=>res.json({supabaseUrl:process.env.SUPABASE_URL||'',supabaseAnonKey:process.env.SUPABASE_ANON_KEY||'',sender:process.env.SENDER_MAILBOX||'',available:process.env.ENABLE_DEXXTER_SEND==='true'&&missing.length===0,cloudReady:!!(supabase&&authClient),nurseryAiReady:!!(supabase&&authClient)&&nurseryEnabled()}));
 app.get('/api/health',(req,res)=>res.json({status:'ok',cloudConfigured:!!(supabase&&authClient),mailEnabled:process.env.ENABLE_DEXXTER_SEND==='true'&&missing.length===0}));
+app.post('/api/nursery/chat',requireUser,createNurseryHandler());
 app.get('/api/dispatches',requireUser,async(req,res)=>{
  try{
   const {data,error}=await supabase.from('mail_dispatch').select('invoice_id,status,created_at,updated_at,error_message').eq('owner_id',req.user.id).order('created_at',{ascending:false}).limit(100);
