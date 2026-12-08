@@ -755,3 +755,11 @@
 @media(max-width:850px){.fin-split{grid-template-columns:1fr}.fin-side{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.fin-dashboard{gap:12px}.fin-header{grid-template-columns:1fr;gap:10px}.fin-header h2{font-size:25px}.fin-header>button{justify-self:start}.fin-filter{grid-column:auto;justify-content:flex-start}.fin-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fin-metric{padding:12px;gap:5px}.fin-metric strong{font-size:21px}.fin-side{grid-template-columns:1fr}.fin-period{gap:4px}.fin-period-label{gap:4px}.fin-period-label input,.fin-period-label select{font-size:14px}.fin-trend-row{grid-template-columns:29px minmax(0,1fr) minmax(68px,auto);gap:6px;padding:4px}.fin-trend-values{font-size:11px}.fin-section{padding:13px}.fin-table td,.fin-table th{padding:9px 10px}.fin-sort{width:100%}.fin-sort select{flex:1}.fin-legend{white-space:normal}}
 @media(max-width:355px){.fin-metric{padding:10px}.fin-metric strong{font-size:18px}.fin-period-label{display:block}.fin-period-label input,.fin-period-label select{margin-top:3px}.fin-period{align-items:end}}
+
+/* Financial classification: independent of the invoice document. */
+.finance-unit-list{display:grid;gap:7px;margin:10px 0;max-height:45vh;overflow:auto}
+.finance-unit-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(145px,210px);align-items:center;gap:10px;border:1px solid var(--border);border-radius:9px;padding:10px;background:#f8faf7}
+.finance-unit-row>div{min-width:0;overflow-wrap:anywhere}
+.finance-unit-row small{display:block;font-size:11px;margin-top:3px}
+.finance-unit-row select{margin-top:3px}
+@media(max-width:500px){.finance-unit-row{grid-template-columns:1fr;gap:4px}.finance-unit-list{max-height:none}}
