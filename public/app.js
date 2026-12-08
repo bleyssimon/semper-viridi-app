@@ -246,6 +246,49 @@ const baseMaterialPacks=[
 ];
 function materialPacks(){return [...baseMaterialPacks,...(state.settings?.materialPacks||[])]}
 function jobParts(j){return Array.isArray(j.parts)?j.parts:[]}
+function prepTotals(job){
+ const lists=[...(job?[job.packing||[]]:[]),...(job?.parts||[]).map(part=>part.packing||[])];
+ const rows=lists.flat();return {total:rows.length,done:rows.filter(x=>x.done).length};
+}
+
+function prepRows(items, jobId, source, partId='', eventId='', place='prep'){
+ return items.map(item=>`<div class="packing-row prep-item-row"><label class="packing-check"><input type="checkbox" data-action="prep-toggle" data-id="${esc(jobId)}" data-source="${esc(source)}" data-part="${esc(partId)}" data-item="${esc(item.id)}" data-event="${esc(eventId)}" data-place="${esc(place)}" ${item.done?'checked':''}><span class="${item.done?'strike':''}">${esc(item.title)}</span></label></div>`).join('');
+}
+
+function jobPackingUi(job,eventId='',place='prep'){
+ if(!job)return '';
+ const counts=prepTotals(job);
+ const parts=(job.parts||[]).filter(p=>(p.packing||[]).length);
+ const data=`data-id="${esc(job.id)}" data-event="${esc(eventId)}" data-place="${esc(place)}"`;
+ const groups=[
+  ...(job.packing||[]).length?['Algemeen voor deze werf']:[],
+ ];
+ const general=(job.packing||[]).length?`<div class="prep-group"><h4>Algemeen voor deze werf</h4>${prepRows(job.packing,job.id,'job','',eventId,place)}</div>`:'';
+ const partGroups=parts.map(part=>`<div class="prep-group"><h4>${esc(part.name)} <small>(${(part.packing||[]).filter(x=>x.done).length}/${(part.packing||[]).length})</small></h4>${prepRows(part.packing,job.id,'part',part.id,eventId,place)}</div>`).join('');
+ const packOptions=materialPacks().map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+ return `<section class="prep-panel"><div class="section-head"><div><h3>🎒 Meenemen naar de werf</h3><p class="small muted">Vaste uitrusting en materialen per werfdeel</p></div><span class="pill ${counts.total&&counts.done===counts.total?'':'amber'}">${counts.done}/${counts.total} klaar</span></div>
+  ${counts.total?`<div class="progress" aria-label="Klaar om te vertrekken"><span style="width:${Math.round(100*counts.done/counts.total)}%"></span></div>${counts.done===counts.total?'<p class="prep-ready">✓ Alles afgevinkt voor vertrek</p>':''}`:'<p class="small muted">Er staat nog niets op de werflijst. Voeg hieronder een standaardpakket of materiaal toe.</p>'}
+  <div class="prep-groups">${general}${partGroups}</div>
+  <div class="prep-editor"><label>Extra materiaal voor deze werf<input id="prepNewItem" maxlength="120" placeholder="Bijv. 2 kruiwagens of 12 zakken potgrond"></label><button class="secondary" data-action="prep-add" ${data}>+ Toevoegen</button></div>
+  <div class="prep-editor"><label>Standaard materiaalpakket<select id="prepPackSelect">${packOptions}</select></label><button class="secondary" data-action="prep-add-pack" ${data}>+ Pakket</button></div>
+  <div class="toolbar prep-bottom-actions"><button class="ghost tiny" data-action="prep-copy" ${data}>Lijst kopiëren</button>${counts.total?`<button class="ghost tiny" data-action="prep-reset" ${data}>Nieuwe laadronde</button>`:''}</div>
+  <p class="small muted">De werflijst blijft bewaard voor volgende afspraken. Kies ‘Nieuwe laadronde’ om alles opnieuw uit te vinken. Afvinken registreert geen materiaalverbruik of factuurkosten.</p></section>`;
+}
+
+function openJobPrep(jobId,eventId=''){
+ const job=state.jobs.find(j=>j.id===jobId);
+ if(!job)return notice('Werf niet gevonden.',true);
+ const event=eventId?state.events.find(e=>e.id===eventId&&e.jobId===jobId):null;
+ const date=event?.date||today();
+ const eventPacking=(event?.packing||[]),ready=eventPacking.filter(x=>x.done).length;
+ openModal('Vertrek naar de werf',`<div class="prep-workflow">
+  <div class="detail-meta"><strong>${esc(job.title)}</strong><span>${esc(clientName(job.clientId))}</span><span>${esc(job.address||event?.location||'Adres niet ingevuld')}</span>${event?`<span>📅 ${niceDate(event.date)}${event.start?' · '+esc(event.start):''} — ${esc(event.title)}</span>`:''}</div>
+  <div class="prep-shortcuts"><button class="primary" data-action="prep-open-job" data-id="${esc(job.id)}">Open werf</button><button class="secondary" data-action="prep-day-close" data-id="${esc(job.id)}" data-date="${esc(date)}">Dag afsluiten</button></div>
+  ${jobPackingUi(job,event?.id||'','prep')}
+  ${event&&eventPacking.length?`<section class="prep-panel"><div class="section-head"><h3>Extra voor deze afspraak</h3><span class="pill">${ready}/${eventPacking.length} klaar</span></div>${eventPacking.map(x=>`<div class="packing-row"><label class="packing-check"><input type="checkbox" data-action="toggle-packing" data-id="${esc(event.id)}" data-item="${esc(x.id)}" data-return="prep" ${x.done?'checked':''}><span class="${x.done?'strike':''}">${esc(x.title)}</span></label></div>`).join('')}</section>`:''}
+  ${event?`<button class="secondary wide" data-action="open-event" data-id="${esc(event.id)}">Bekijk afspraak en extra materialen</button>`:''}
+  </div>`);
+}
 function partProgress(part){const list=part.packing||[];const done=list.filter(x=>x.done).length;return {total:list.length,done,pct:list.length?Math.round(done/list.length*100):0}}
 function partUi(j){const parts=jobParts(j), selected=parts.find(p=>p.id===selectedSectionId);
  const summary=parts.reduce((x,p)=>{const a=partProgress(p);x.total+=a.total;x.done+=a.done;return x},{total:0,done:0});
