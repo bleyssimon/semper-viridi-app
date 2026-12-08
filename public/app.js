@@ -429,7 +429,7 @@ function machineMaintenanceAlerts(){
   const status=machineMaintenanceStatus(m,kind);
   if(status&&status.priority>0)result.push({machine:m,...status});
  }
- return result.sort((a,b)=>b.priority-a.priority||(a.kind==='major'?-1:1)||a.machine.name.localeCompare(b.machine.name,'nl'));
+ return result.sort((a,b)=>b.priority-a.priority||(a.kind!==b.kind?(a.kind==='major'?-1:1):a.machine.name.localeCompare(b.machine.name,'nl')));
 }
 function updateMaintenanceTopAlert(){
  const button=$('#maintenanceTopAlert');if(!button)return;
@@ -446,8 +446,8 @@ function maintenancePlanFields(prefix,label,plan,unit){
  const suffix=unit==='km'?'km':'draaiuren';
  return `<div class="maintenance-plan-settings"><h4>${label}</h4>
  <div class="form-grid">
- ${field('Om de hoeveel '+suffix+'? (0 = uit)','f'+prefix+'Interval','number',p.everyUnits??0,'min="0" step="1"')}
- ${field('Om de hoeveel maanden? (0 = uit)','f'+prefix+'Months','number',p.everyMonths??0,'min="0" max="120" step="1"')}
+ ${field('Om de hoeveel '+suffix+'? (0 = geen herhaling)','f'+prefix+'Interval','number',p.everyUnits??0,'min="0" step="1"')}
+ ${field('Om de hoeveel maanden? (0 = geen herhaling)','f'+prefix+'Months','number',p.everyMonths??0,'min="0" max="120" step="1"')}
  ${field('Volgend onderhoud bij tellerstand','f'+prefix+'NextAt','number',p.nextAt??'','min="0" step="0.1" placeholder="Automatisch vanaf huidige stand"')}
  ${field('Volgend onderhoud uiterlijk op','f'+prefix+'NextDate','date',p.nextDate||'')}
  </div></div>`;
