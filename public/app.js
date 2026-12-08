@@ -528,7 +528,13 @@ function makeForm(action,context={}){
   refresh();
  }
  if(action==='machine-log'){openModal('Machineonderhoud / kost',`<input type="hidden" id="fMachineId" value="${esc(context.id)}"><div class="form-grid">${field('Datum','fDate','date',today())}${field('Omschrijving *','fTitle')}${field('Bedrag (€)','fCost','number',0,'min="0" step="0.01"')}</div>${saveBtn('save-machine-log')}`)}
- if(action==='machine-hours'){let m=state.machines.find(x=>x.id===context.id);openModal('Draaiuren aanpassen',`<input type="hidden" id="fMachineId" value="${esc(context.id)}">${field('Draaiuren','fHours','number',m?.hours||0,'min="0" step="0.1"')}${field('Volgend onderhoud','fService','date',m?.nextService||'')}${saveBtn('save-machine-hours')}`)}
+ if(action==='machine-hours'){
+  let m=state.machines.find(x=>x.id===context.id);
+  if(!m)return notice('Machine niet gevonden.',true);
+  const km=m.unit==='km';
+  openModal(km?'Kilometerstand aanpassen':'Draaiuren aanpassen',
+   `<input type="hidden" id="fMachineId" value="${esc(context.id)}">${field(km?'Kilometerstand':'Draaiuren',km?'fKilometres':'fHours','number',km?m.kilometres||0:m.hours||0,'min="0" step="0.1"')}${field('Volgend onderhoud','fService','date',m.nextService||'')}${saveBtn('save-machine-hours')}`);
+ }
 }
 function addLine(){let el=document.createElement('div');el.className='line-editor';el.innerHTML='<input class="line-desc" placeholder="Omschrijving"><input class="line-qty" type="number" value="1" min="0.01" step="0.01"><input class="line-price" type="number" value="0" min="0" step="0.01"><button class="danger tiny" data-action="remove-line" title="Verwijder">×</button>';$('#quoteLines').appendChild(el)}
 const need=(condition,msg)=>{if(!condition)throw Error(msg)};
@@ -572,7 +578,9 @@ async function submit(kind){try{let done=false;const values={};if(kind==='event'
   });
  }
  if(kind==='machine-log'){need(val('fTitle'),'Vul een omschrijving in.');done=await commit(s=>s.machineLogs.push({id:uid(),machineId:val('fMachineId'),date:val('fDate'),title:val('fTitle'),cost:num('fCost')}))}
- if(kind==='machine-hours'){done=await commit(s=>{const m=s.machines.find(x=>x.id===val('fMachineId'));m.hours=num('fHours');m.nextService=val('fService')})}
+ if(kind==='machine-hours'){
+  done=await commit(s=>{const m=s.machines.find(x=>x.id===val('fMachineId'));if(!m)throw Error('Machine niet gevonden.');if(m.unit==='km')m.kilometres=num('fKilometres');else m.hours=num('fHours');m.nextService=val('fService')});
+ }
  if(done){closeModal();render();notice('Opgeslagen'+(mode==='demo'?' in deze browser.': ' in de online database.'))}}
  catch(e){notice(e.message,true)}}
 function printDoc(title,header,rows,total){let w=window.open('','_blank');if(!w){notice('Sta pop-ups toe voor het afdrukken.',true);return}let html=`<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:13px Arial;color:#243b2c;padding:35px}h1{color:#184832}table{width:100%;border-collapse:collapse;margin:22px 0}th,td{border-bottom:1px solid #ddd;padding:10px;text-align:left}td:last-child,th:last-child{text-align:right}.foot{margin-top:30px;color:#777}</style></head><body><h1>SEMPER VIRIDI</h1><h2>${esc(title)}</h2>${header}<table><thead><tr><th>Omschrijving</th><th>Aantal</th><th>Prijs</th><th>Totaal</th></tr></thead><tbody>${rows.map(l=>`<tr><td>${esc(l.title)}</td><td>${esc(l.qty)}</td><td>${fmt(l.price)}</td><td>${fmt(l.qty*l.price)}</td></tr>`).join('')}</tbody></table><h3>Totaal excl. btw: ${fmt(total)}</h3><p class="foot">Conceptdocument · definitieve btw-behandeling en uitgifte controleren in Dexxter.</p></body></html>`;w.document.write(html);w.document.close();w.focus();setTimeout(()=>w.print(),350)}
@@ -584,6 +592,19 @@ function downloadBackup(){const blob=new Blob([JSON.stringify({exportedAt:new Da
 async function importBackup(file){try{const j=JSON.parse(await file.text());need(j.state&&Array.isArray(j.state.clients)&&Array.isArray(j.state.events),'Ongeldige Semper Viridi back-up.');if(!confirm('Dit vervangt alle huidige gegevens. Heb je eerst een back-up gemaakt?'))return;await commit(s=>{for(const k of Object.keys(initState()))s[k]=j.state[k]??initState()[k]});notice('Back-up geïmporteerd.')}catch(e){notice(e.message,true)}}
 async function action(name,btn){const id=btn.dataset.id;
  if(name==='mobile-menu'){toggleMobileMenu();return}
+ if(name==='edit-machine'){makeForm('machine',{id});return}
+ if(name==='seed-machines'){
+  const known=new Set(state.machines.map(m=>String(m.name||'').toLocaleLowerCase('nl-BE').replace(/[^a-z0-9]/g,'')));
+  const additions=machineRatePresets.filter(m=>!known.has(m.name.toLocaleLowerCase('nl-BE').replace(/[^a-z0-9]/g,'')));
+  if(!additions.length)return notice('Alle negen opgegeven machines staan al in je machinepark.');
+  if(!confirm(additions.length+' machines toevoegen op basis van je opgegeven bedragen? De andere kosten en jaarlijkse gebruiksuren zijn voorlopige aannames. Bestaande machinefiches blijven ongewijzigd.'))return;
+  const ok=await commit(s=>{
+   const existing=new Set(s.machines.map(m=>String(m.name||'').toLocaleLowerCase('nl-BE').replace(/[^a-z0-9]/g,'')));
+   for(const preset of machineRatePresets){const key=preset.name.toLocaleLowerCase('nl-BE').replace(/[^a-z0-9]/g,'');if(!existing.has(key)){s.machines.push({id:uid(),...preset,hours:0,kilometres:0,nextService:''});existing.add(key)}}
+  });
+  if(ok)notice(additions.length+' machinefiches toegevoegd. Controleer per machine de jaarlijkse uren/km en de echte kosten.');
+  return
+ }
 
  if(name==='job-prep'){openJobPrep(id,btn.dataset.event||'');return}
  if(name==='prep-open-job'){closeModal();selectedJobId=id;selectedSectionId=null;jobTab='parts';page='jobs';render();if(window.innerWidth<=767)window.scrollTo(0,0);return}
