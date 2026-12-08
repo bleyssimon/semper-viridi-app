@@ -557,3 +557,45 @@
  .hours-worker-job-head{flex-wrap:wrap}
  .hours-worker-job-actions{flex-direction:row;margin-left:auto}
 }
+
+
+/* employee roster management v3.12 */
+.hours-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hours-heading-actions button{min-height:43px;white-space:nowrap}
+.team-manage{display:grid;gap:15px}
+.team-manage>p{margin:0;line-height:1.55}
+.team-add-control,.day-new-employee{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:end;
+ background:#f7fbf7;border:1px solid #e0ebe0;border-radius:11px;padding:13px;
+}
+.team-add-control label,.day-new-employee label{min-width:0}
+.team-add-control button,.day-new-employee button{min-height:44px;white-space:nowrap}
+.team-list{display:grid;gap:0;border:1px solid #e2ebe2;border-radius:11px;overflow:hidden}
+.team-list-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 13px;border-bottom:1px solid #e9eee9}
+.team-list-row:last-child{border-bottom:0}
+.team-list-row>strong{font-size:14px;min-width:0;overflow-wrap:anywhere}
+.team-list-actions{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.team-list-actions button{min-height:38px}
+.team-list>p{padding:14px;margin:0}
+.team-legacy{
+ display:grid;gap:10px;padding:13px 15px;border:1px solid #e8dfcb;
+ border-radius:11px;background:#fffaf0;
+}
+.team-legacy>strong{font-size:14px}
+.team-legacy>p{margin:0}
+.team-legacy-controls{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+.team-legacy-controls label{min-width:0}
+.team-legacy-controls button{min-height:44px;white-space:nowrap}
+.day-new-employee{padding:10px 12px}
+.day-new-employee label{font-size:12px}
+.day-people-head{flex-wrap:wrap}
+.day-person-row select{min-width:0;width:100%;font-size:16px;min-height:43px}
+@media (max-width:767px){
+ .hours-heading-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .hours-heading-actions button{width:100%;padding:8px 7px;font-size:12px;white-space:normal}
+ .team-add-control,.day-new-employee,.team-legacy-controls{grid-template-columns:1fr}
+ .team-add-control button,.day-new-employee button,.team-legacy-controls button{width:100%}
+ .team-list-row{padding:10px;gap:7px}
+ .team-list-actions{gap:5px}
+ .team-list-actions button{padding:7px;font-size:12px}
+}
