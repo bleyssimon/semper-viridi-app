@@ -703,7 +703,22 @@ function makeForm(action,context={}){
   refreshBilling();
   $('#fJob').addEventListener('change',()=>{$('#fPart').innerHTML=partOptions($('#fJob').value);});
   $('#fArticle').addEventListener('change',()=>{const a=state.articles.find(x=>x.id===$('#fArticle').value);if(!a)return;$('#fKind').value=canonicalKind(a.kind);$('#fTitle').value=a.name;$('#fPrice').value=a.price;$('#fCost').value=a.cost;$('#fBilling').value=a.billableDefault===false?'internal':'invoice';refreshBilling();});
-  $('#fKind').addEventListener('change',()=>{if($('#fKind').value==='hours'&&Number($('#fCost').value)===0)$('#fCost').value=state.settings.internalCost;refreshBilling();});
+  $('#fWorker').addEventListener('change',()=>{
+   // For new hour entries, suggest the saved per-person cost.
+   // Existing entries retain the historical cost until explicitly changed.
+   if(!edited&&$('#fKind').value==='hours'){
+    const worker=knownTeamMembers().find(n=>employeeKey(n)===employeeKey($('#fWorker').value));
+    if(worker)$('#fCost').value=employeeHourlyCost(worker);
+   }
+   refreshBilling();
+  });
+  $('#fKind').addEventListener('change',()=>{
+   if($('#fKind').value==='hours'&&Number($('#fCost').value)===0){
+    const worker=knownTeamMembers().find(n=>employeeKey(n)===employeeKey($('#fWorker').value));
+    $('#fCost').value=worker?employeeHourlyCost(worker):state.settings.internalCost;
+   }
+   refreshBilling();
+  });
  }
  if(action==='article'){const a=state.articles.find(x=>x.id===context.id);openModal(a?'Artikel wijzigen':'Nieuw artikel',`<input type="hidden" id="fArticleId" value="${esc(a?.id||'')}"><div class="form-grid">${field('Artikelnaam *','fName','text',a?.name||'')}${select('Type','fKind','<option value="materials">Materiaal / machine</option><option value="plants">Plantgoed</option><option value="hours">Dienst / arbeid</option>')}${field('Eenheid (bv. stuk, zak, m², uur)','fUnit','text',a?.unit||'stuk')}${field('Verkoopprijs excl. btw (€)','fPrice','number',a?.price??0,'min="0" step="0.01"')}${field('Aankoopkost excl. btw (€)','fCost','number',a?.cost??0,'min="0" step="0.01"')}<label class="full">Standaard bij gebruik op een werkbon<select id="fArticleBilling"><option value="invoice">Op factuur</option><option value="internal">Alleen interne kost</option></select></label></div>${saveBtn('save-article')}`);$('#fKind').value=canonicalKind(a?.kind||'materials');$('#fArticleBilling').value=a?.billableDefault===false?'internal':'invoice';}
  if(action==='quote'){openModal('Offertevoorstel',`<div class="form-grid">${select('Klant *','fClient',options(state.clients,'Kies klant'))}${field('Omschrijving *','fTitle')}${field('Datum','fDate','date',today())}</div><h3 style="margin-top:20px">Offertelijnen (excl. btw)</h3><div id="quoteLines"></div><button class="secondary tiny" data-action="add-line">+ Regel</button>${saveBtn('save-quote')}`);addLine()}
