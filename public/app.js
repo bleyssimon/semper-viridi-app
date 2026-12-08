@@ -75,7 +75,7 @@ async function clearExamples(){if(mode!=='demo')return notice('Dit kan alleen in
 let hoursMonth=today().slice(0,7),hoursWorkerKey=null;
 let state=initState(),revision=0,mode='demo',page='dashboard',view='week',cursor=today(),token='',refreshToken='',tokenExpiresAt=0,refreshInFlight=null,config={},saving=false,toastTimer,dialog=null,openWorkJob=null,taskFilter='open';
 // Session is only kept in memory: closing the tab requires a new login. No password is stored.
-function clearSession(){token='';refreshToken='';tokenExpiresAt=0}
+function clearSession(){token='';refreshToken='';tokenExpiresAt=0;resetNurserySession()}
 function acceptSession(session){
  if(!session?.access_token||!session?.refresh_token)throw Error('Supabase gaf geen volledige sessie terug.');
  token=session.access_token;refreshToken=session.refresh_token;
@@ -347,9 +347,70 @@ document.addEventListener('change',e=>{
  if(el?.id==='financeProjectOrder'&&['revenue','contribution','loss'].includes(el.value)){financeProjectOrder=el.value;render();}
 });
 
-function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['hours','◴','Gepresteerde uren'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['financial','▥','Financieel dashboard'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO');syncMobileNav()}
+// The chat is session-only. Only the optional, explicitly saved cultivation profile is stored.
+let nurseryMessages=[],nurseryDraft='',nurseryProfileDraft=null,nurseryIncludeProfile=true,nurserySearch=false,nurseryBusy=false,nurseryError='',nurseryEpoch=0;
+function resetNurserySession(){nurseryEpoch++;nurseryMessages=[];nurseryDraft='';nurseryProfileDraft=null;nurseryIncludeProfile=true;nurserySearch=false;nurseryBusy=false;nurseryError='';}
+function nurseryProfile(){return nurseryProfileDraft??String(state.settings?.nurseryProfile||'');}
+function nurseryAvailable(){return mode==='online'&&config.nurseryAiReady===true&&!!token;}
+function nurserySafeUrl(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
+function nurseryAnswerHtml(m){
+ const text=String(m.text||''),annotations=(Array.isArray(m.citations)?m.citations:[]).filter(c=>nurserySafeUrl(c.url));
+ const indexed=annotations.filter(c=>Number.isInteger(c.start)&&Number.isInteger(c.end)&&c.start>=0&&c.end<=text.length&&c.end>c.start).sort((a,b)=>a.start-b.start);
+ let output='',cursor=0;
+ for(const c of indexed){if(c.start<cursor)continue;output+=esc(text.slice(cursor,c.start))+'<a href="'+esc(nurserySafeUrl(c.url))+'" target="_blank" rel="noopener noreferrer">'+esc(text.slice(c.start,c.end))+'</a>';cursor=c.end;}
+ output+=esc(text.slice(cursor));
+ const sources=[...new Map(annotations.map(c=>[c.url,c])).values()];
+ return '<div class="nursery-answer-text">'+output+'</div>'+(sources.length?'<div class="nursery-sources"><strong>Bronnen</strong>'+sources.map(c=>'<a href="'+esc(nurserySafeUrl(c.url))+'" target="_blank" rel="noopener noreferrer">'+esc(c.title||c.url)+'</a>').join('')+'</div>':'')+(m.truncated?'<p class="small muted">Het antwoord is afgebroken. Vraag gerust om het vervolg.</p>':'');
+}
+function nursery(){
+ const enabled=nurseryAvailable(),profile=nurseryProfile();
+ const prompts=['Maak een teeltplanning voor mijn haagplanten.','Welke controles doe ik bij natte grond en wortelproblemen?','Help me een irrigatie- en drainageplan opstellen.','Welke werkzaamheden zijn deze maand prioritair?'];
+ return `<div class="nursery-layout"><section class="card nursery-hero"><div><div class="eyebrow">SEMPER VIRIDI · BOOMKWEKERIJ</div><h2>Kwekerij-assistent</h2><p class="muted small">Jouw teeltvragen, planning en bedrijfsadvies op één plaats.</p></div><span class="pill ${enabled?'':'amber'}">${enabled?'AI beschikbaar':'Nog niet geactiveerd'}</span></section>
+ ${!enabled?`<section class="card nursery-config"><h3>Assistent activeren</h3><p>${mode==='demo'?'Meld je aan in je echte online app. In de demoversie worden geen AI-vragen verzonden.':'Voeg in Render een OpenAI API-sleutel toe als OPENAI_API_KEY en zet ENABLE_NURSERY_AI op true. De sleutel blijft uitsluitend op de server.'}</p><p class="small muted">De OpenAI API heeft aparte kosten van je ChatGPT-abonnement. Deze schermen werken ook zonder sleutel, maar er worden dan geen AI-antwoorden gegenereerd.</p></section>`:''}
+ <section class="card nursery-profile"><h3>Mijn teeltprofiel</h3><p class="small muted">Vul bijvoorbeeld plantsoorten, percelen, grondtype, plantafstanden, irrigatie en machines in. Alleen deze tekst wordt meegestuurd wanneer jij dat aanvinkt.</p><label>Teeltgegevens<textarea id="nurseryProfile" maxlength="2500" rows="5" placeholder="Bijv. zandleem, 1,8 m bedden, haagplanten in vollegrond; peilgestuurde drainage…">${esc(profile)}</textarea></label><div class="toolbar"><button class="secondary" data-action="nursery-save-profile" ${saving||nurseryBusy?'disabled':''}>Profiel bewaren</button><label class="nursery-option"><input id="nurseryIncludeProfile" type="checkbox" ${nurseryIncludeProfile?'checked':''} ${nurseryBusy?'disabled':''}> Profiel meenemen</label></div></section>
+ <section class="card nursery-chat"><div class="section-head"><div><h3>Gesprek</h3><p class="small muted">Dit gesprek is tijdelijk en wordt niet in je bedrijfsdatabase opgeslagen.</p></div><button class="ghost tiny" data-action="nursery-clear" ${nurseryBusy?'disabled':''}>Nieuw gesprek</button></div><div class="nursery-thread" id="nurseryThread" role="log" aria-live="polite">${nurseryMessages.length?nurseryMessages.map(m=>`<article class="nursery-message ${m.role==='user'?'nursery-user':'nursery-assistant'}"><strong>${m.role==='user'?'Jij':'Kwekerij-assistent'}</strong>${m.role==='user'?'<div class="nursery-answer-text">'+esc(m.text)+'</div>':nurseryAnswerHtml(m)}</article>`).join(''):'<p class="small muted">Waar wil je vandaag mee aan de slag?</p>'}${nurseryBusy?'<div class="nursery-message nursery-assistant" role="status">Bezig met je vraag…</div>':''}</div>
+ ${!nurseryMessages.length?`<div class="nursery-prompts">${prompts.map((q,i)=>`<button class="secondary" data-action="nursery-prompt" data-question="${esc(q)}">${esc(q)}</button>`).join('')}</div>`:''}
+ ${nurseryError?`<p class="warning-box small" role="alert">${esc(nurseryError)}</p>`:''}
+ <label>Je vraag<textarea id="nurseryQuestion" maxlength="4500" rows="4" placeholder="Stel je vraag over de boomkwekerij…" ${nurseryBusy?'disabled':''}>${esc(nurseryDraft)}</textarea></label>
+ <div class="nursery-send"><label class="nursery-option"><input id="nurserySearch" type="checkbox" ${nurserySearch?'checked':''} ${nurseryBusy?'disabled':''}> Actuele bronnen zoeken</label><button class="primary" data-action="nursery-send" ${!enabled||nurseryBusy?'disabled':''}>${nurseryBusy?'Even geduld…':'Vraag versturen'}</button></div>
+ <p class="small muted">Je vraag, recente chatberichten en (indien aangevinkt) je teeltprofiel gaan naar OpenAI. Deel geen wachtwoorden, klantgegevens of andere gevoelige informatie. AI kan fouten maken; verifieer officiële toelatingen en veiligheidsadvies.</p></section></div>`;
+}
+function nurseryRecentMessages(){
+ const list=nurseryMessages.slice(-12).map(m=>({role:m.role,text:m.text.slice(0,4500)}));
+ while(list[0]?.role==='assistant')list.shift();
+ let size=list.reduce((n,m)=>n+m.text.length,0);
+ while(list.length>1&&size>21000){size-=list.shift().text.length;while(list[0]?.role==='assistant')size-=list.shift().text.length;}
+ return list;
+}
+async function nurseryAction(name,btn){
+ if(name==='nursery-prompt'){nurseryDraft=btn.dataset.question||'';nurseryError='';render();$('#nurseryQuestion')?.focus();return;}
+ if(name==='nursery-clear'){if(nurseryBusy)return;if(nurseryMessages.length&&!confirm('Dit tijdelijke gesprek wissen?'))return;nurseryMessages=[];nurseryDraft='';nurseryError='';render();return;}
+ if(name==='nursery-save-profile'){
+  const profile=nurseryProfile().slice(0,2500);
+  const ok=await commit(s=>{s.settings.nurseryProfile=profile;});
+  if(ok){nurseryProfileDraft=null;notice('Teeltprofiel opgeslagen.');if(page==='nursery')render();}return;
+ }
+ if(name==='nursery-send'){
+  if(!nurseryAvailable()||nurseryBusy)return;
+  const question=nurseryDraft.trim();if(!question)return notice('Typ eerst je vraag.',true);
+  const generation=nurseryEpoch;
+  nurseryBusy=true;nurseryError='';nurseryMessages.push({role:'user',text:question});nurseryDraft='';
+  const body={messages:nurseryRecentMessages(),profile:nurseryIncludeProfile?nurseryProfile().slice(0,2500):'',search:nurserySearch};
+  if(page==='nursery')render();
+  try{
+   const answer=await api('/api/nursery/chat',{method:'POST',body:JSON.stringify(body)});
+   if(nurseryEpoch!==generation)return;
+   if(typeof answer.text!=='string'||!answer.text.trim())throw Error('Geen antwoord ontvangen.');
+   nurseryMessages.push({role:'assistant',text:answer.text,citations:answer.citations||[],truncated:answer.truncated});nurseryMessages=nurseryMessages.slice(-20);
+  }catch(e){if(nurseryEpoch===generation){nurseryMessages.pop();nurseryDraft=question;nurseryError=e.message||'Verbinding mislukt.';}}
+  finally{if(nurseryEpoch===generation){nurseryBusy=false;if(page==='nursery'){render();const thread=$('#nurseryThread');if(thread)thread.scrollTop=thread.scrollHeight;}}}
+ }
+}
+document.addEventListener('input',e=>{if(e.target.id==='nurseryQuestion')nurseryDraft=e.target.value;if(e.target.id==='nurseryProfile')nurseryProfileDraft=e.target.value;if(e.target.id==='nurseryIncludeProfile')nurseryIncludeProfile=e.target.checked;if(e.target.id==='nurserySearch')nurserySearch=e.target.checked;});
+
+function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['hours','◴','Gepresteerde uren'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['financial','▥','Financieel dashboard'],['nursery','✳','Kwekerij-assistent'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO');syncMobileNav()}
 const card=(inner)=>`<section class="card">${inner}</section>`;
-function render(){try{nav();$('#content').innerHTML=({dashboard,calendar,tasks,clients,jobs,entries,hours,articles,quotes,invoices,financial,machines,portal,settings})[page]()}catch(error){console.error('Scherm kon niet worden geladen:',error);$('#content').innerHTML=`<section class="card"><h2>Dit onderdeel kon niet geladen worden</h2><p>${esc(error?.message||'Onbekende fout')}</p><button class="secondary" data-page="dashboard">Terug naar overzicht</button></section>`;notice('Er is een fout opgetreden bij het laden van dit onderdeel.',true)}}
+function render(){try{nav();$('#content').innerHTML=({dashboard,calendar,tasks,clients,jobs,entries,hours,articles,quotes,invoices,financial,nursery,machines,portal,settings})[page]()}catch(error){console.error('Scherm kon niet worden geladen:',error);$('#content').innerHTML=`<section class="card"><h2>Dit onderdeel kon niet geladen worden</h2><p>${esc(error?.message||'Onbekende fout')}</p><button class="secondary" data-page="dashboard">Terug naar overzicht</button></section>`;notice('Er is een fout opgetreden bij het laden van dit onderdeel.',true)}}
 const dateRows=(start,n)=>Array.from({length:n},(_,i)=>nextDate(start,i));
 function agendaNames(values){
  const list=Array.isArray(values)?values:[];
@@ -1193,6 +1254,7 @@ function downloadBackup(){const blob=new Blob([JSON.stringify({exportedAt:new Da
 async function importBackup(file){try{const j=JSON.parse(await file.text());need(j.state&&Array.isArray(j.state.clients)&&Array.isArray(j.state.events),'Ongeldige Semper Viridi back-up.');if(!confirm('Dit vervangt alle huidige gegevens. Heb je eerst een back-up gemaakt?'))return;await commit(s=>{for(const k of Object.keys(initState()))s[k]=j.state[k]??initState()[k]});notice('Back-up geïmporteerd.')}catch(e){notice(e.message,true)}}
 async function action(name,btn){const id=btn.dataset.id;
  if(name.startsWith('finance-'))return financeAction(name,btn);
+ if(name.startsWith('nursery-'))return nurseryAction(name,btn);
  if(name==='mobile-menu'){toggleMobileMenu();return}
  if(name==='edit-machine'){makeForm('machine',{id});return}
  if(name==='delete-machine'){

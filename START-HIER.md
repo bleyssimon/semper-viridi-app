@@ -64,3 +64,7 @@ De overige Azure-velden mogen leeg blijven totdat de factuurverzending wordt geÃ
 - **`503`**: servervariabelen ontbreken. Controleer Render-deploylogs.
 
 Opmerking: het bestaande `sql/001_database.sql` is bewust uit deze ZIP verwijderd. Gebruik uitsluitend de reeds uitgevoerde Supabase-installatie uit de vorige stap.
+
+## Kwekerij-assistent activeren (optioneel)
+De functie is standaard uitgeschakeld. Maak in de OpenAI API-platformomgeving een project met facturatie en een project-API-sleutel aan. Voeg bij je bestaande Render **Web Service** onder Environment de variabelen `OPENAI_API_KEY` (server-only) en `ENABLE_NURSERY_AI=true` toe. Optioneel `OPENAI_MODEL` (standaard `gpt-6.2-sol`). Start een nieuwe deploy; meld je vervolgens online aan en open Meer â†’ Kwekerij-assistent. Een statische demoversie heeft geen beveiligde server en kan dus geen AI-vragen verzenden.
+De API heeft eigen kosten, los van ChatGPT Plus. De assistent verstuurt alleen de getypte vraag, recente chatberichten en optioneel het door jou ingevulde profiel. Geen automatische toegang tot klanten, facturen of bedrijfsgegevens. Gesprekken worden alleen in de actieve sessie bewaard; het profiel kan expliciet in de app worden opgeslagen. Stel gebruiksbewaking en projectbudgetwaarschuwingen in op het API-platform.
