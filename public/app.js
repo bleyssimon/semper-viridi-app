@@ -479,17 +479,76 @@ function portal(){return `${card(`<h2>Klantenportaal</h2><p>Maak per klant een u
 function settings(){return `${card(`<h2>Oefenen met fictieve gegevens</h2><p class="small muted">Maak voorbeeldklanten, werven, afspraken, deadlines, werkbonnen, artikelen, offertes en machines aan. Alle voorbeelden beginnen met DEMO en zijn niet echt. Je eigen gegevens blijven staan.</p><div class="toolbar"><button class="primary" data-action="load-examples">+ Laad oefengegevens</button><button class="secondary" data-action="clear-examples">Verwijder alleen voorbeelden</button></div><p class="small muted">${countExamples()} voorbeeldrecords aanwezig. Laden en wissen kan alleen in lokale demomodus; voorbeeldfacturen zijn niet bedoeld voor Peppol of verzending.</p>`)}<div style="height:16px"></div>${card(`<h2>Bedrijfsinstellingen</h2><div class="form-grid">${field('Uurtarief excl. btw (€)','settingRate','number',state.settings.hourlyRate,'step="0.01" min="0"')}${field('Interne arbeidskost per uur (€)','settingCost','number',state.settings.internalCost,'step="0.01" min="0"')}${field('Bedrijfsnaam','settingCompany','text',state.settings.company)}${field('Btw-nummer','settingVat','text',state.settings.vatNumber)}${field('Dexxter Inbox (weergave)','settingDexxter','email',state.settings.dexxter)}<div class="full"><button class="primary" data-action="save-settings">Instellingen opslaan</button></div></div>`)}<div style="height:16px"></div>${card(`<h2>Opslag en back-up</h2><p><strong>Modus:</strong> ${mode==='online'?'Online database met gebruikerslogin':'Lokale demonstratie in deze browser'}</p><p class="small muted">${mode==='online'?'Wijzigingen worden versiegecontroleerd opgeslagen in Supabase. Bij gelijktijdige bewerking moet je eerst vernieuwen.':'Gebruik dit niet als enige opslag van echte bedrijfsgegevens. Voor online toegang moeten Supabase en hosting ingesteld zijn.'}</p><div class="toolbar"><button class="secondary" data-action="backup">Exporteer back-up (JSON)</button><button class="secondary" data-action="import">Importeer back-up</button><button class="ghost" data-action="reload">Ververs gegevens</button><input id="importFile" type="file" accept=".json,application/json" class="hidden"></div>`)}<div style="height:16px"></div>${card(`<h2>Microsoft 365 / Dexxter</h2><p>Afzender: <strong>info@semperviridi.be</strong> · Ontvanger: <strong>${esc(state.settings.dexxter)}</strong></p><p class="small muted">Server gebruikt Microsoft Graph met afzonderlijke tenant-/app-geheimen. Bewaar geen Microsoft-wachtwoorden in deze app.</p><button class="secondary" data-action="dispatches">Bekijk verzendstatus</button><div id="dispatchList" class="small muted"></div>`)}`}
 function openModal(title,body){$('#modalTitle').textContent=title;$('#modalBody').innerHTML=body;$('#modalLayer').classList.remove('hidden')}
 function closeModal(){$('#modalLayer').classList.add('hidden');$('#modalBody').innerHTML=''}
-function knownTeamMembers(){
- const names=['Ikzelf',...(Array.isArray(state.settings.teamMembers)?state.settings.teamMembers:[]),...state.entries.filter(e=>e.worker).map(e=>e.worker)];
- return [...new Map(names.map(v=>String(v||'').trim()).filter(Boolean).map(v=>[v.toLocaleLowerCase('nl-BE'),v])).values()].sort((a,b)=>a==='Ikzelf'?-1:b==='Ikzelf'?1:a.localeCompare(b,'nl'));
+function cleanEmployeeName(value){
+ return String(value??'').trim().replace(/\s+/g,' ');
 }
-
+function employeeKey(value){return cleanEmployeeName(value).toLocaleLowerCase('nl-BE')}
+function knownTeamMembers(){
+ const names=Array.isArray(state.settings?.teamMembers)?state.settings.teamMembers:[];
+ return [...new Map(names.map(cleanEmployeeName).filter(name=>name&&employeeKey(name)!=='ikzelf').map(name=>[employeeKey(name),name])).values()]
+  .sort((a,b)=>a.localeCompare(b,'nl'));
+}
+function teamLegacyHours(){
+ return (state.entries||[]).filter(e=>canonicalKind(e.kind)==='hours'&&employeeKey(e.worker)==='ikzelf');
+}
+function openTeamManager(){
+ const team=knownTeamMembers(),legacy=teamLegacyHours();
+ openModal('Medewerkers beheren',`<div class="team-manage">
+ <p class="small muted">Sla hier de namen op die je bij <strong>Dag afsluiten</strong> wilt kunnen kiezen. Ook je eigen naam voeg je gewoon als medewerker toe.</p>
+ <div class="team-add-control">
+  <label>Nieuwe medewerker<input id="teamNewName" maxlength="80" autocomplete="off" placeholder="Voor- en achternaam"></label>
+  <button class="primary" data-action="team-add">+ Opslaan</button>
+ </div>
+ <div class="team-list">
+  ${team.length?team.map(name=>`<div class="team-list-row">
+   <strong>${esc(name)}</strong>
+   <div class="team-list-actions">
+    <button class="secondary tiny" data-action="team-edit" data-name="${esc(name)}">Wijzig</button>
+    <button class="danger tiny" data-action="team-remove" data-name="${esc(name)}">Verwijder</button>
+   </div>
+  </div>`).join(''):'<p class="small muted">Nog geen medewerkers opgeslagen. Voeg hierboven je eigen naam en andere medewerkers toe.</p>'}
+ </div>
+ ${legacy.length?`<div class="team-legacy">
+ <strong>Oude uren zonder persoonsnaam</strong>
+ <p class="small muted">Er staan nog ${legacy.length} urenregistraties op de vroegere standaardnaam. Kies aan wie deze uren toebehoren; er wordt niets automatisch gewijzigd.</p>
+ <div class="team-legacy-controls">
+ <label>Deze oude uren toewijzen aan<select id="teamLegacyTarget"><option value="">Kies medewerker…</option>${team.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('')}</select></label>
+ <button class="secondary" data-action="team-assign-legacy" ${team.length?'':'disabled'}>Oude uren toewijzen</button>
+ </div></div>`:''}
+ <p class="small muted">Een medewerker uit de keuzelijst verwijderen wist nooit zijn of haar vroeger geregistreerde uren.</p>
+ </div>`);
+}
+function openTeamRename(name){
+ const old=knownTeamMembers().find(x=>employeeKey(x)===employeeKey(name));
+ if(!old)return notice('Medewerker niet gevonden.',true);
+ openModal('Naam medewerker wijzigen',`<div class="team-manage">
+ <p class="small muted">De naam wordt ook bijgewerkt bij eerdere urenregistraties van deze medewerker, zodat zijn of haar maandtotalen samen blijven.</p>
+ <input type="hidden" id="teamOldName" value="${esc(old)}">
+ <label>Naam medewerker<input id="teamRenameName" maxlength="80" value="${esc(old)}" autocomplete="off"></label>
+ <div class="toolbar">
+ <button class="primary" data-action="team-save-rename">Naam wijzigen</button>
+ <button class="secondary" data-action="team-manage">Terug</button>
+ </div></div>`);
+}
+function employeeSelectOptions(){
+ return `<option value="">Kies medewerker…</option>${knownTeamMembers().map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('')}`;
+}
+function refreshDayEmployeeOptions(selectName=''){
+ const items=[...document.querySelectorAll('.day-person-name')];
+ for(const input of items){
+  const before=input.value;
+  input.innerHTML=employeeSelectOptions();
+  const match=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(before||selectName));
+  if(match)input.value=match;
+ }
+}
 function dayPersonRow(name=''){
  const ident=uid();
+ const selected=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(name))||'';
  return `<div class="day-person-row" data-row="${esc(ident)}">
- <label>Medewerker<input class="day-person-name" list="dayKnownPeople" maxlength="80" autocomplete="off" placeholder="Naam medewerker" value="${esc(name)}"></label>
- <label>Uren<input class="day-person-hours" inputmode="decimal" type="number" step="0.25" min="0" max="24" placeholder="bv. 7,5" aria-label="Gewerkte uren voor ${esc(name||'medewerker')}"></label>
- <button type="button" class="danger tiny day-remove-person" data-action="remove-day-person" title="Verwijder medewerker" aria-label="Verwijder medewerker">×</button></div>`;
+ <label>Medewerker<select class="day-person-name" aria-label="Kies medewerker"><option value="">Kies medewerker…</option>${knownTeamMembers().map(n=>`<option value="${esc(n)}" ${n===selected?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
+ <label>Uren<input class="day-person-hours" inputmode="decimal" type="number" step="0.25" min="0" max="24" placeholder="bv. 7,5" aria-label="Gewerkte uren voor medewerker"></label>
+ <button type="button" class="danger tiny day-remove-person" data-action="remove-day-person" title="Verwijder persoon uit deze registratie" aria-label="Verwijder persoon uit deze registratie">×</button></div>`;
 }
 
 function updateDayHoursTotal(){
