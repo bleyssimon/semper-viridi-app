@@ -347,10 +347,121 @@ document.addEventListener('change',e=>{
  if(el?.id==='financeProjectOrder'&&['revenue','contribution','loss'].includes(el.value)){financeProjectOrder=el.value;render();}
 });
 
+// User-supplied plant plan (design, not a measured treatment surface or actual inventory).
+const nurseryBeds=[
+ ['Elaeagnus',372],['Elaeagnus',372],['Elaeagnus',372],['Elaeagnus',4],
+ ['Taxus',372],['Taxus',372],['Taxus',369],['Taxus',287],
+ ['Phillyrea',360],['Phillyrea',360],['Choisya',360],[['Choisya',140],['Viburnum',180]],
+ ['Osmanthus',369],['Osmanthus',369],['Osmanthus',369],['Osmanthus',13],
+ ['Ilex crenata Convexa',360],['Ilex crenata Convexa',360],['Ilex crenata Green Hedge',360],['Ilex crenata Green Hedge',360],
+ ['Ilex crenata Glory Gem',280],['Ilex crenata Stokes',280],['Reserve',0],['Reserve',0],
+ ['Ilex aquifolium',280],['Ilex meserveae Blue Princess',270],['Ilex meserveae Blue Prince',369],['Ilex meserveae Blue Prince',366],['Ilex meserveae Blue Prince',235],
+ ['Ilex meserveae Blue Maid',366],['Ilex meserveae Blue Maid',354],['Ilex meserveae Heckenfee',366],['Ilex meserveae Heckenfee',354],['Ilex meserveae Heckenstar',360],['Ilex meserveae Heckenstar',360],['Reserve',0],
+ ['Prunus Rotundifolia',369],['Prunus Rotundifolia',363],['Prunus Rotundifolia',357],['Prunus Rotundifolia',351],
+ ['Prunus lusitanica',345],['Prunus lusitanica',339],['Prunus lusitanica',324],[['Prunus lusitanica',192],['Prunus Caucasica',46]],['Prunus Caucasica',234],['Prunus Novita',180],['Photinia',189],['Photinia',91]
+].map((row,i)=>({bed:i+1,crops:Array.isArray(row[0])?row:[row]}));
+const nurseryCropGroups=(()=>{
+ const map=new Map();for(const b of nurseryBeds)for(const [name,count] of b.crops){if(!count)continue;const row=map.get(name)||{name,count:0,beds:[]};row.count+=count;row.beds.push(b.bed);map.set(name,row);}return [...map.values()];
+})();
+const nurseryPlanCount=nurseryCropGroups.reduce((sum,c)=>sum+c.count,0);
+const nurseryMonthNames=['Januari','Februari','Maart','April','Mei','Juni','Juli','Augustus','September','Oktober','November','December'];
+// These are conditional seasonal checklists, not fixed treatment recommendations.
+const nurserySeason=[
+ {focus:'Wintercontrole en voorbereiding',checks:['Controleer drainage-uitlaten, stilstaand water en wortelzones na regen.','Loop de bedden na op vorstschade en losgekomen planten; werk niet op verzadigde bodem.','Controleer de voorraad bindmateriaal en het materiaal voor snoei en onkruidbeheersing.'],buy:['Controleer reserveonderdelen van de spuit en mechanische wiedapparatuur.','Plan bodemonderzoek en laat de spuitapparatuur indien nodig controleren.'],next:'Voorbereiden voor vroege onkruidopkomst en voorjaarsgroei.'},
+ {focus:'Startklaar voor het voorjaar',checks:['Breng overwinterend onkruid en nieuwe kiemplanten per bed in kaart.','Controleer jonge aanplant op wateroverlast, wortelschade of vorststress.','Plan bodemonderzoek en onderhoud van irrigatie en machines voordat de groei begint.'],buy:['Voorzie passende schoffel-/wiedmaterialen, reserveonderdelen, meetmateriaal en beschermingsmiddelen.','Laat een eventuele chemische optie enkel na gewas- en onkruididentificatie toetsen op actuele toelating.'],next:'Vanaf maart regelmatig onkruid controleren; plan indien nodig mechanische of plaatselijke aanpak.'},
+ {focus:'Onkruid en groeistart',checks:['Inspecteer alle bedden wekelijks op kiemend onkruid; noteer soort, druk en groeistadium.','Kies waar bodem en wortels het toelaten voor vroege mechanische bestrijding of handmatig wieden.','Controleer bodemvocht, stikstofbehoefte op basis van analyse en groeiactiviteit van iedere gewasgroep.','Bekijk gevoeligheid van jonge aanplant en gemengde bedden 12 en 44 voordat een behandeling overwogen wordt.'],buy:['Plan slijtdelen voor schoffel/wiedeg, eventuele afscherming en reserve-doppen.','Bij onvoldoende niet-chemische beheersing: laat een passend toegelaten middel per gewas en doel verifiëren en bereken de werkelijke behoefte hieronder.'],next:'April: groei versnelt; controleer onkruiddruk, vorstverwachting, bodemvocht en plaagsignalen.'},
+ {focus:'Groei, onkruid en vorst',checks:['Controleer jong schot en weersverwachting op late nachtvorst.','Herhaal onkruidmonitoring; werk niet door natte bedden.','Controleer zieke of afwijkende planten apart en noteer aantasting.'],buy:['Controleer irrigatieonderdelen, vochtmeetmateriaal en schoffel/slijtdelen.','Plan eventuele bemesting op basis van bodem- en gewasanalyse.'],next:'Mei: intensieve groei en toenemende vraag naar water; prioriteit aan monitoring.'},
+ {focus:'Waterbehoefte en gewasmonitoring',checks:['Meet vocht op verschillende plekken, vooral droge zijde en wortelzone.','Inspecteer jong blad op vraatschade, verkleuring en schimmelverschijnselen.','Beheers onkruid vóór zaadvorming; voorkom wortelschade.'],buy:['Controleer leidingen, filters, pompen en reservekoppelingen.','Voorzie scoutingmateriaal en gereedschap voor mechanische onkruidbeheersing.'],next:'Juni: watermanagement en uniforme groei; bepaal snoeitiming per soort.'},
+ {focus:'Zomergroei en snoeiplanning',checks:['Controleer droogtestress per gewasgroep, niet alleen oppervlakkig bodemvocht.','Volg gewasontwikkeling, plagen en natuurlijke vijanden.','Beoordeel welke gewassen vormsnoei of opkweeksturing aankunnen; vermijd stressperiodes.'],buy:['Controleer snoeigereedschap, irrigatiecapaciteit en mechanische wiedmaterialen.','Koop geen gewasbeschermingsmiddel zonder vastgestelde noodzaak en toelating.'],next:'Juli: hitte, uitdroging en opvolging van nieuwe onkruidopkomst.'},
+ {focus:'Hitte- en droogtestress',checks:['Monitor waterbehoefte, bodemvocht en drainage; pas irrigatie aan op metingen.','Inspecteer op spinmijten, bladschade en andere afwijkingen; stel diagnose vóór behandeling.','Vermijd zware bewerkingen bij extreme hitte of gestreste planten.'],buy:['Voorzie pomp- en filteronderdelen, meetapparatuur en herstelmateriaal.'],next:'Augustus: volg afrijping, watergift en onkruid dat zaad vormt.'},
+ {focus:'Uniformiteit en voorbereiding herfst',checks:['Beoordeel groei, kwaliteit, uitval en watergift per bed.','Voorkom zaadzetting van probleemonkruiden.','Bekijk geplande leveringen, teeltrotatie en vrije bedden.'],buy:['Controleer voorraad voor najaarsaanplant, labels en transportmateriaal.','Plan bodemonderzoek voor percelen waar een volgende aanplant voorzien is.'],next:'September: najaarsaanplant en drainage voorbereiden.'},
+ {focus:'Voorbereiding najaarsaanplant',checks:['Controleer plantkwaliteit en vrijgekomen ruimte; leg werkelijk geplante aantallen vast.','Meet bodemconditie en volg afwatering na neerslag.','Maak mechanische onkruidbeheersing klaar voor najaarsopkomst.'],buy:['Plan plantgoed, labels, aanplantmateriaal en gereedschap.','Controleer afwatering, reservekoppelingen en benodigdheden voor bodemonderzoek.'],next:'Oktober: aanplant alleen bij geschikte bodemcondities.'},
+ {focus:'Aanplant en waterbeheer',checks:['Controleer bodemstructuur en waterverzadiging voordat je plant.','Inspecteer nieuw geplante gewassen op correcte plantdiepte, wortelcontact en uitval.','Controleer op najaarskiemers en leg waarnemingen vast.'],buy:['Plan plantgoed, bind- en labelmateriaal en mechanisch onderhoud.','Controleer drainage-uitlaten en herstelmateriaal.'],next:'November: wateroverlast, aanplantkwaliteit en wintervoorbereiding.'},
+ {focus:'Aanplant en winterklaar',checks:['Beoordeel vochtige zone extra op wateroverlast en wortelstress.','Controleer jonge planten, plantdiepte en windschade.','Werk niet op een natte, verdichtingsgevoelige bodem.'],buy:['Voorzie labels, aanplant- en herstelmateriaal; controleer drainage.'],next:'December: wintercontrole, voorraad en planning voor het voorjaar.'},
+ {focus:'Winter: drainage en voorjaarsplanning',checks:['Controleer de vochtige zijde, afvoer en plassen na regen; noteer bedden met afwijkingen.','Controleer jonge aanplant op loskomen, wind- en vorstschade.','Inventariseer uitval, vrije plaatsen en onkruidsoorten; plan voorjaar op basis van waarnemingen.'],buy:['Inventariseer mechanische wiedapparatuur, slijtdelen, filters, doppen en beschermingsmiddelen.','Plan bodemonderzoek, controle van spuitapparatuur en toekomstige toelatingscontrole; koop geen middelen op voorhand zonder aangetoonde noodzaak.'],next:'Januari/februari: bodem- en machinevoorbereiding; maart: vroege controle van onkruid.'}
+];
+
+let nurserySeasonMonth=today().slice(0,7),nurseryCrop='',nurserySprayDraft={};
+const nurserySprayFields=['product','registration','target','area','dose','unit','stock','label','checked'];
+function nurserySeasonPeriod(){const [year,month]=nurserySeasonMonth.split('-').map(Number);return {year,month:month-1,label:nurseryMonthNames[month-1]+' '+year};}
+function nurserySeasonShift(n){const p=nurserySeasonPeriod(),date=new Date(p.year,p.month+n,1,12);nurserySeasonMonth=dateString(date).slice(0,7);}
+function nurseryPlanText(){
+ return 'Ontwerp plantplan Semper Viridi: 48 bedden, 14.100 geplande planten, 2.757 vrije plaatsen; bedden 1,80 m, werkbreedte 18 m, spuitpaden 3,60 m, kopakker 6 m per uiteinde; onderzijde droog, bovenzijde vochtiger. Geen gemeten behandeloppervlakte. '+nurseryCropGroups.map(c=>c.name+' '+c.count+' (bed '+c.beds.join(', ')+')').join('; ')+'. Gemengde bedden 12 en 44.';
+}
+function nurseryCropText(){const c=nurseryCropGroups.find(c=>c.name===nurseryCrop);return c?c.name+' · bed '+c.beds.join(', ')+' · '+c.count+' geplande planten':'Alle gewasgroepen';}
+function nurserySprayData(){
+ const d=nurserySprayDraft,area=Number(d.area),dose=Number(d.dose),stock=d.stock===''||d.stock==null?0:Number(d.stock),unit=d.unit==='kg'?'kg':'L';
+ const url=nurserySafeUrl(d.label||'');
+ const official=!!url&&/(^|\.)(fytoweb\.be|phytoweb\.be|health\.belgium\.be|belgium\.be)$/.test(new URL(url).hostname);
+ const ready=!!(d.product?.trim()&&d.registration?.trim()&&d.target?.trim()&&nurseryCrop&&official&&d.checked&&d.stock!==''&&d.stock!=null&&d.area!==''&&d.dose!==''&&Number.isFinite(area)&&area>0&&Number.isFinite(dose)&&dose>0&&Number.isFinite(stock)&&stock>=0);
+ if(!ready)return null;
+ const need=area/10000*dose;
+ if(!Number.isFinite(need)||need<=0)return null;
+ return {product:d.product.trim(),registration:d.registration.trim(),target:d.target.trim(),crop:nurseryCrop,area,dose,stock,unit,label:url,need,shortage:Math.max(0,need-stock)};
+}
+const nurseryPrecision=n=>new Intl.NumberFormat('nl-BE',{maximumFractionDigits:4,minimumFractionDigits:0}).format(n);
+function nurserySprayResultHtml(){
+ const x=nurserySprayData();
+ if(!x)return '<p class="small muted">Vul een specifiek gewas, middel, toelatingsnummer, doel, werkelijk behandelde m², etiketdosering, voorraad (ook 0) en officiële Belgische bron in. Bevestig de controles om de berekening te tonen.</p>';
+ return `<div class="nursery-spray-results"><div><span>Benodigd voor deze geplande behandeling</span><strong>${nurseryPrecision(x.need)} ${x.unit}</strong></div><div><span>Nog te voorzien (na voorraad)</span><strong>${nurseryPrecision(x.shortage)} ${x.unit}</strong></div></div><p class="small muted">${nurseryPrecision(x.area)} m² ÷ 10.000 × ${nurseryPrecision(x.dose)} ${x.unit}/ha. Hoeveelheid is een rekenresultaat van jouw gecontroleerde etiketdosering, geen toepassingsadvies of bestelling. Verifieer opnieuw vóór gebruik.</p>`;
+}
+function nurserySprayField(label,key,type='text',extra=''){
+ return `<label>${label}<input id="nurserySpray-${key}" type="${type}" value="${esc(nurserySprayDraft[key]??'')}" ${extra}></label>`;
+}
+function nurserySeasonUi(enabled){
+ const p=nurserySeasonPeriod(),season=nurserySeason[p.month],selected=nurseryCropGroups.find(c=>c.name===nurseryCrop);
+ const mixed=selected?.beds.some(n=>n===12||n===44);
+ const plans=(state.settings?.nurseryPreparations||[]).filter(x=>x.month===nurserySeasonMonth);
+ return `<section class="card nursery-season"><div class="section-head"><div><div class="eyebrow">SEIZOENSPLANNER</div><h3>${esc(season.focus)}</h3><p class="small muted">${esc(p.label)} · algemene aandachtspunten, afstemmen op waarnemingen en weer.</p></div><div class="toolbar nursery-month-controls"><button class="secondary" data-action="nursery-season-prev" aria-label="Vorige maand">‹</button><input id="nurserySeasonMonth" aria-label="Kies maand" type="month" value="${esc(nurserySeasonMonth)}"><button class="secondary" data-action="nursery-season-next" aria-label="Volgende maand">›</button><button class="ghost" data-action="nursery-season-current">Deze maand</button></div></div>
+ <div class="nursery-season-grid"><div><h4>Deze maand controleren</h4><ul>${season.checks.map(v=>`<li>${esc(v)}</li>`).join('')}</ul></div><div><h4>Voorraad en voorbereiding</h4><ul>${season.buy.map(v=>`<li>${esc(v)}</li>`).join('')}</ul></div></div><div class="notice"><strong>Vooruitblik:</strong> ${esc(season.next)}</div><button class="primary" data-action="nursery-month-advice" ${enabled?'':'disabled'}>Vraag actueel AI-maandadvies</button><p class="small muted">Deze knop verstuurt het getoonde plantplan en de gekozen periode naar OpenAI, met webonderzoek. De basisplanner blijft ook zonder AI beschikbaar.</p></section>
+ <section class="card nursery-plan"><div class="section-head"><div><h3>Mijn plantplan vollegrond</h3><p class="small muted">Ontwerp volgens jouw aangeleverde plan; aantallen zijn geplande planten, niet een actuele voorraadtelling.</p></div></div><div class="nursery-plan-metrics"><div><strong>48</strong><small>Bedden</small></div><div><strong>14.100</strong><small>Planten</small></div><div><strong>2.757</strong><small>Vrije plaatsen</small></div></div><p class="small muted">Bedden 1,80 m · werkbreedte 18 m · spuitpaden 3,60 m · boven vochtiger, onder droger. Bedlengtes/behandelde m² zijn niet afgeleid uit de afbeelding.</p>
+ <label>Bekijk gewasgroep<select id="nurseryCrop"><option value="">Alle gewasgroepen / kies om te berekenen</option>${nurseryCropGroups.map(c=>`<option value="${esc(c.name)}" ${c.name===nurseryCrop?'selected':''}>${esc(c.name)} · ${c.count} planten</option>`).join('')}</select></label>${selected?`<div class="notice">${esc(nurseryCropText())}${mixed?' · Let op: gemengd bed; behandel gewassen alleen als de toelating dit dekt.':''}</div>`:''}
+ <details><summary>Alle gewasgroepen en bednummers</summary><div class="table-wrap"><table><thead><tr><th>Gewas</th><th>Bedden</th><th>Planten</th></tr></thead><tbody>${nurseryCropGroups.map(c=>`<tr><td>${esc(c.name)}</td><td>${c.beds.join(', ')}</td><td>${nurseryPrecision(c.count)}</td></tr>`).join('')}</tbody></table></div></details></section>
+ <section class="card nursery-spray"><h3>Gewasbescherming voorbereiden</h3><p>Begin met scouting en niet-chemische opties. Laat bij onvoldoende beheersing een middel voor het juiste gewas, doel en teeltwijze controleren. Geen standaardspuitschema of automatisch middelen kopen.</p><div class="toolbar"><a class="secondary nursery-link" href="https://fytoweb.be/nl/gewasbeschermingsmiddelen/toelatingen-van-gewasbeschermingsmiddelen-raadplegen" target="_blank" rel="noopener noreferrer">Toelatingen raadplegen (Fytoweb) ↗</a><button class="secondary" data-action="nursery-product-advice" ${enabled?'':'disabled'}>Zoek met AI naar passende opties</button></div><p class="small muted">Kies hierboven het gewas en vul hieronder het vastgestelde onkruid, de plaag of ziekte in. AI zoekt actuele toelatingen, maar kan geen toelating garanderen. Gebruik alleen een door jou gecontroleerde officiële toelatingsakte.</p>
+ <div class="form-grid">${nurserySprayField('Vastgesteld doel / probleem','target','text','maxlength="200"')}${nurserySprayField('Middel (volledige productnaam)','product','text','maxlength="160"')}${nurserySprayField('Belgisch toelatingsnummer','registration','text','maxlength="80"')}${nurserySprayField('Werkelijk behandelde oppervlakte (m²)','area','number','min="0.01" step="any" inputmode="decimal"')}${nurserySprayField('Gecontroleerde etiketdosering per ha','dose','number','min="0.0001" step="any" inputmode="decimal"')}<label>Dosiseenheid<select id="nurserySpray-unit"><option value="L" ${nurserySprayDraft.unit!=='kg'?'selected':''}>L/ha</option><option value="kg" ${nurserySprayDraft.unit==='kg'?'selected':''}>kg/ha</option></select></label>${nurserySprayField('Beschikbare voorraad (zelfde eenheid)','stock','number','min="0" step="any" inputmode="decimal"')}${nurserySprayField('Link naar officiële toelatingsakte','label','url','maxlength="2048" placeholder="https://…"')}<label class="full nursery-option"><input id="nurserySpray-checked" type="checkbox" ${nurserySprayDraft.checked?'checked':''}> Ik heb de actuele Belgische toelating, gewas/teeltwijze, doel, juiste hectaregrondslag, dosering, toepassingsvoorwaarden, bufferzone, driftreductie en geldige fytolicentie gecontroleerd.</label></div>
+ <p class="small muted">Alleen voor etiketten met dosering per hectare van de gemeten behandelde oppervlakte. Niet gebruiken voor doseringen per 100 L, per plant, kroonhoogte, bladwandoppervlak of andere grondslag.</p><div id="nurserySprayResult">${nurserySprayResultHtml()}</div><button class="secondary" data-action="nursery-save-preparation">Bewaar als voorbereiding</button><p class="small muted">Geen spuitregistratie: de behandeling is nog niet uitgevoerd.</p>
+ <h4>Voorbereidingen · ${esc(p.label)}</h4>${plans.length?`<div class="nursery-prep-list">${plans.map(x=>`<div class="nursery-prep-row"><div><strong>${esc(x.product)} · ${esc(x.registration)}</strong><small>${esc(x.crop)} · ${esc(x.target)} · ${nurseryPrecision(x.area)} m²</small><small>Benodigd ${nurseryPrecision(x.need)} ${esc(x.unit)} · nog te voorzien ${nurseryPrecision(x.shortage)} ${esc(x.unit)}</small></div><button class="ghost tiny" data-action="nursery-remove-preparation" data-id="${esc(x.id)}">Verwijder</button></div>`).join('')}</div>`:'<p class="small muted">Nog geen voorbereidingen bewaard.</p>'}</section>`;
+}
+async function nurserySeasonAction(name,btn){
+ if(name==='nursery-season-prev'||name==='nursery-season-next'){nurserySeasonShift(name==='nursery-season-prev'?-1:1);nurserySprayDraft.checked=false;render();return;}
+ if(name==='nursery-season-current'){nurserySeasonMonth=today().slice(0,7);nurserySprayDraft.checked=false;render();return;}
+ if(name==='nursery-month-advice'||name==='nursery-product-advice'){
+  if(!nurseryAvailable()||nurseryBusy)return;
+  if(name==='nursery-product-advice'&&(!nurseryCrop||!nurserySprayDraft.target?.trim()))return notice('Kies een gewas en vul het waargenomen probleem in.',true);
+  const p=nurserySeasonPeriod();
+  const question=name==='nursery-month-advice'?
+   'Maak actueel, preventief maandadvies voor '+p.label+' én de volgende 4 weken. Geef concrete waarnemingen, volgorde en timing, mechanische/sanitaire opties, voorraad en voorbereidingen, gesplitst waar gewassen verschillen. Geen automatische chemische kalenderbehandeling. Als een middel relevant kan zijn, controleer de officiële Belgische toelating voor exact gewas, doel en teeltwijze en vermeld bron/registratienummer, anders zeg dat verificatie ontbreekt.':
+   'Zoek actuele Belgische opties voor '+nurseryCropText()+' met vastgesteld probleem: '+nurserySprayDraft.target.trim()+'. Geplande periode: '+p.label+'. Start met niet-chemische opties. Noem alleen concrete gewasbeschermingsmiddelen waarvan de officiële actuele toelatingsakte exact dit gewas, doel, teeltwijze en toepassingsmethode ondersteunt; citeer de akte, datum, toelatingsnummer en beperkingen. Zonder officiële verificatie geen middel of dosering adviseren. Behandel gemengde bedden afzonderlijk. Vraag de werkelijk te behandelen m² en bevestigde etiketgrondslag voordat hoeveelheden worden berekend.';
+  nurseryDraft=question+'\n\n'+nurseryPlanText();nurserySearch=true;await nurseryAction('nursery-send',btn);if(page==='nursery')$('#nurseryThread')?.scrollIntoView?.({block:'start',behavior:'smooth'});return;
+ }
+ if(name==='nursery-save-preparation'){
+  const data=nurserySprayData();if(!data)return notice('Vul de gegevens aan en bevestig de toelatingscontrole.',true);
+  const month=nurserySeasonMonth,id=uid();
+  const ok=await commit(s=>{s.settings.nurseryPreparations??=[];s.settings.nurseryPreparations.push({...data,id,month,checkedDate:today()});});
+  if(ok){notice('Voorbereiding bewaard.');nurserySprayDraft={};render();}return;
+ }
+ if(name==='nursery-remove-preparation'){
+  if(!confirm('Deze voorbereiding verwijderen?'))return;
+  const ok=await commit(s=>{s.settings.nurseryPreparations=(s.settings.nurseryPreparations||[]).filter(x=>x.id!==btn.dataset.id);});
+  if(ok)notice('Voorbereiding verwijderd.');return;
+ }
+}
+document.addEventListener('change',e=>{
+ const id=e.target.id;
+ if(id==='nurserySeasonMonth'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value)){nurserySeasonMonth=e.target.value;nurserySprayDraft.checked=false;render();}
+ if(id==='nurseryCrop'){nurseryCrop=e.target.value;nurserySprayDraft.checked=false;render();}
+});
+document.addEventListener('input',e=>{
+ const id=e.target.id;if(!id?.startsWith('nurserySpray-'))return;const key=id.slice(13);if(!nurserySprayFields.includes(key))return;
+ nurserySprayDraft[key]=key==='checked'?e.target.checked:e.target.value;
+ if(['product','registration','target','area','dose','unit','label'].includes(key)){nurserySprayDraft.checked=false;const check=$('#nurserySpray-checked');if(check)check.checked=false;}
+ const result=$('#nurserySprayResult');if(result)result.innerHTML=nurserySprayResultHtml();
+});
+
 // The chat is session-only. Only the optional, explicitly saved cultivation profile is stored.
 let nurseryMessages=[],nurseryDraft='',nurseryProfileDraft=null,nurseryIncludeProfile=true,nurserySearch=false,nurseryBusy=false,nurseryError='',nurseryEpoch=0;
-function resetNurserySession(){nurseryEpoch++;nurseryMessages=[];nurseryDraft='';nurseryProfileDraft=null;nurseryIncludeProfile=true;nurserySearch=false;nurseryBusy=false;nurseryError='';}
-function nurseryProfile(){return nurseryProfileDraft??String(state.settings?.nurseryProfile||'');}
+function resetNurserySession(){nurseryEpoch++;nurseryMessages=[];nurseryDraft='';nurseryProfileDraft=null;nurseryIncludeProfile=true;nurserySearch=false;nurseryBusy=false;nurseryError='';nurserySeasonMonth=today().slice(0,7);nurseryCrop='';nurserySprayDraft={};}
+function nurseryProfile(){return nurseryProfileDraft??String(state.settings?.nurseryProfile??nurseryPlanText());}
 function nurseryAvailable(){return mode==='online'&&config.nurseryAiReady===true&&!!token;}
 function nurserySafeUrl(value){try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password?u.href:'';}catch{return '';}}
 function nurseryAnswerHtml(m){
@@ -365,10 +476,11 @@ function nurseryAnswerHtml(m){
 function nursery(){
  const enabled=nurseryAvailable(),profile=nurseryProfile();
  const prompts=['Maak een teeltplanning voor mijn haagplanten.','Welke controles doe ik bij natte grond en wortelproblemen?','Help me een irrigatie- en drainageplan opstellen.','Welke werkzaamheden zijn deze maand prioritair?'];
- return `<div class="nursery-layout"><section class="card nursery-hero"><div><div class="eyebrow">SEMPER VIRIDI · BOOMKWEKERIJ</div><h2>Kwekerij-assistent</h2><p class="muted small">Jouw teeltvragen, planning en bedrijfsadvies op één plaats.</p></div><span class="pill ${enabled?'':'amber'}">${enabled?'AI beschikbaar':'Nog niet geactiveerd'}</span></section>
+ return `<div class="nursery-layout"><section class="card nursery-hero"><div><div class="eyebrow">SEMPER VIRIDI · BOOMKWEKERIJ</div><h2>Boomkwekerij</h2><p class="muted small">Maandadvies, voorraadvoorbereiding, plantplan en AI-teeltassistent.</p></div><span class="pill ${enabled?'':'amber'}">${enabled?'AI beschikbaar':'Nog niet geactiveerd'}</span></section>
  ${!enabled?`<section class="card nursery-config"><h3>Assistent activeren</h3><p>${mode==='demo'?'Meld je aan in je echte online app. In de demoversie worden geen AI-vragen verzonden.':'Voeg in Render een OpenAI API-sleutel toe als OPENAI_API_KEY en zet ENABLE_NURSERY_AI op true. De sleutel blijft uitsluitend op de server.'}</p><p class="small muted">De OpenAI API heeft aparte kosten van je ChatGPT-abonnement. Deze schermen werken ook zonder sleutel, maar er worden dan geen AI-antwoorden gegenereerd.</p></section>`:''}
+ ${nurserySeasonUi(enabled)}
  <section class="card nursery-profile"><h3>Mijn teeltprofiel</h3><p class="small muted">Vul bijvoorbeeld plantsoorten, percelen, grondtype, plantafstanden, irrigatie en machines in. Alleen deze tekst wordt meegestuurd wanneer jij dat aanvinkt.</p><label>Teeltgegevens<textarea id="nurseryProfile" maxlength="2500" rows="5" placeholder="Bijv. zandleem, 1,8 m bedden, haagplanten in vollegrond; peilgestuurde drainage…">${esc(profile)}</textarea></label><div class="toolbar"><button class="secondary" data-action="nursery-save-profile" ${saving||nurseryBusy?'disabled':''}>Profiel bewaren</button><label class="nursery-option"><input id="nurseryIncludeProfile" type="checkbox" ${nurseryIncludeProfile?'checked':''} ${nurseryBusy?'disabled':''}> Profiel meenemen</label></div></section>
- <section class="card nursery-chat"><div class="section-head"><div><h3>Gesprek</h3><p class="small muted">Dit gesprek is tijdelijk en wordt niet in je bedrijfsdatabase opgeslagen.</p></div><button class="ghost tiny" data-action="nursery-clear" ${nurseryBusy?'disabled':''}>Nieuw gesprek</button></div><div class="nursery-thread" id="nurseryThread" role="log" aria-live="polite">${nurseryMessages.length?nurseryMessages.map(m=>`<article class="nursery-message ${m.role==='user'?'nursery-user':'nursery-assistant'}"><strong>${m.role==='user'?'Jij':'Kwekerij-assistent'}</strong>${m.role==='user'?'<div class="nursery-answer-text">'+esc(m.text)+'</div>':nurseryAnswerHtml(m)}</article>`).join(''):'<p class="small muted">Waar wil je vandaag mee aan de slag?</p>'}${nurseryBusy?'<div class="nursery-message nursery-assistant" role="status">Bezig met je vraag…</div>':''}</div>
+ <section class="card nursery-chat"><div class="section-head"><div><h3>Gesprek</h3><p class="small muted">Dit AI-gesprek is tijdelijk. Je teeltprofiel en bewaarde voorbereidingen blijven wel beschikbaar.</p></div><button class="ghost tiny" data-action="nursery-clear" ${nurseryBusy?'disabled':''}>Nieuw gesprek</button></div><div class="nursery-thread" id="nurseryThread" role="log" aria-live="polite">${nurseryMessages.length?nurseryMessages.map(m=>`<article class="nursery-message ${m.role==='user'?'nursery-user':'nursery-assistant'}"><strong>${m.role==='user'?'Jij':'Kwekerij-assistent'}</strong>${m.role==='user'?'<div class="nursery-answer-text">'+esc(m.text)+'</div>':nurseryAnswerHtml(m)}</article>`).join(''):'<p class="small muted">Waar wil je vandaag mee aan de slag?</p>'}${nurseryBusy?'<div class="nursery-message nursery-assistant" role="status">Bezig met je vraag…</div>':''}</div>
  ${!nurseryMessages.length?`<div class="nursery-prompts">${prompts.map((q,i)=>`<button class="secondary" data-action="nursery-prompt" data-question="${esc(q)}">${esc(q)}</button>`).join('')}</div>`:''}
  ${nurseryError?`<p class="warning-box small" role="alert">${esc(nurseryError)}</p>`:''}
  <label>Je vraag<textarea id="nurseryQuestion" maxlength="4500" rows="4" placeholder="Stel je vraag over de boomkwekerij…" ${nurseryBusy?'disabled':''}>${esc(nurseryDraft)}</textarea></label>
@@ -383,6 +495,7 @@ function nurseryRecentMessages(){
  return list;
 }
 async function nurseryAction(name,btn){
+ if(name.startsWith('nursery-season-')||['nursery-month-advice','nursery-product-advice','nursery-save-preparation','nursery-remove-preparation'].includes(name))return nurserySeasonAction(name,btn);
  if(name==='nursery-prompt'){nurseryDraft=btn.dataset.question||'';nurseryError='';render();$('#nurseryQuestion')?.focus();return;}
  if(name==='nursery-clear'){if(nurseryBusy)return;if(nurseryMessages.length&&!confirm('Dit tijdelijke gesprek wissen?'))return;nurseryMessages=[];nurseryDraft='';nurseryError='';render();return;}
  if(name==='nursery-save-profile'){
@@ -408,7 +521,7 @@ async function nurseryAction(name,btn){
 }
 document.addEventListener('input',e=>{if(e.target.id==='nurseryQuestion')nurseryDraft=e.target.value;if(e.target.id==='nurseryProfile')nurseryProfileDraft=e.target.value;if(e.target.id==='nurseryIncludeProfile')nurseryIncludeProfile=e.target.checked;if(e.target.id==='nurserySearch')nurserySearch=e.target.checked;});
 
-function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['hours','◴','Gepresteerde uren'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['financial','▥','Financieel dashboard'],['nursery','✳','Kwekerij-assistent'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO');syncMobileNav()}
+function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['hours','◴','Gepresteerde uren'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['financial','▥','Financieel dashboard'],['nursery','✳','Boomkwekerij'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO');syncMobileNav()}
 const card=(inner)=>`<section class="card">${inner}</section>`;
 function render(){try{nav();$('#content').innerHTML=({dashboard,calendar,tasks,clients,jobs,entries,hours,articles,quotes,invoices,financial,nursery,machines,portal,settings})[page]()}catch(error){console.error('Scherm kon niet worden geladen:',error);$('#content').innerHTML=`<section class="card"><h2>Dit onderdeel kon niet geladen worden</h2><p>${esc(error?.message||'Onbekende fout')}</p><button class="secondary" data-page="dashboard">Terug naar overzicht</button></section>`;notice('Er is een fout opgetreden bij het laden van dit onderdeel.',true)}}
 const dateRows=(start,n)=>Array.from({length:n},(_,i)=>nextDate(start,i));
