@@ -53,11 +53,11 @@ function exampleRecords(){
  quotes:[{id:'example-quote-1',number:'DEMO-OFF-001',clientId:'example-client-2',title:'DEMO — Aanleg vasteplantenborder',date:d(0),lines:[{title:'Planten Salvia P9',qty:36,price:1.75},{title:'Aanleg en bodemverbetering',qty:8,price:45}],status:'concept',total:423}],
  invoices:[{id:'example-invoice-1',number:'DEMO-CONCEPT-001',clientId:'example-client-3',date:d(0),entryIds:[],total:0,status:'concept'}],
  machines:[
-  {id:'example-machine-1',name:'DEMO — Compacttractor',type:'Tractor',hours:682,nextService:d(20)},
-  {id:'example-machine-2',name:'DEMO — Haagschaar',type:'Tuingereedschap',hours:125,nextService:d(35)},
-  {id:'example-machine-3',name:'DEMO — Holmac plantmachine',type:'Boomkwekerij',hours:205,nextService:d(60)}
+  {id:'example-machine-1',name:'DEMO — Compacttractor',type:'Tractor'},
+  {id:'example-machine-2',name:'DEMO — Haagschaar',type:'Tuingereedschap'},
+  {id:'example-machine-3',name:'DEMO — Holmac plantmachine',type:'Boomkwekerij'}
  ],
- machineLogs:[{id:'example-log-1',machineId:'example-machine-1',date:d(-6),title:'DEMO — Olie en filters',cost:128.50}]
+ machineLogs:[]
  };
 }
 function countExamples(){return Object.keys(exampleRecords()).reduce((n,k)=>n+(state[k]||[]).filter(x=>String(x.id).startsWith(examplePrefix)).length,0)}
@@ -607,7 +607,7 @@ async function action(name,btn){const id=btn.dataset.id;
   if(!machine)return notice('Machine niet gevonden.',true);
   if(state.entries.some(e=>e.machineId===id))return notice('Deze machine heeft gekoppelde werkbonnen. Verwijderen is geblokkeerd om je werfgegevens te beschermen.',true);
   const logs=state.machineLogs.filter(l=>l.machineId===id).length;
-  if(!confirm('Machine “'+machine.name+'” definitief verwijderen?'+(logs?' Ook '+logs+' onderhoudsregistraties worden gewist.':'')+' Dit kan niet worden teruggedraaid.'))return;
+  if(!confirm('Machine “'+machine.name+'” definitief verwijderen?'+(logs?' Ook '+logs+' oude historische registraties worden verwijderd.':'')+' Dit kan niet worden teruggedraaid.'))return;
   const ok=await commit(s=>{
    if(s.entries.some(e=>e.machineId===id))throw Error('Machine is gekoppeld aan een werkbon.');
    s.machines=s.machines.filter(m=>m.id!==id);
