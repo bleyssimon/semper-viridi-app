@@ -1180,7 +1180,7 @@ async function action(name,btn){const id=btn.dataset.id;
  if(name==='cal-today'){cursor=today();render();return}
  if(name==='cal-next'||name==='cal-prev'){const step=name==='cal-next'?1:-1;cursor=view==='week'?nextDate(cursor,7*step):(()=>{let d=new Date(cursor+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()+step);return dateString(d)})();render();return}
  if(name==='add-line'){addLine();return}
- if(name==='remove-line'){btn.closest('.line-editor')?.remove();return}
+ if(name==='remove-line'){btn.closest('.line-editor')?.remove();updateQuoteTotals();return}
  if(name==='done-task'){openTaskDetail(id);return}
  if(name==='delete'){const type=btn.dataset.type;if(type==='clients'&&(state.jobs.some(x=>x.clientId===id)||state.quotes.some(x=>x.clientId===id)||state.invoices.some(x=>x.clientId===id)||state.events.some(x=>x.clientId===id))){notice('Deze klant heeft gekoppelde dossiers. Verwijderen is geblokkeerd om gegevensverlies te voorkomen.',true);return}if(type==='jobs'&&(state.entries.some(x=>x.jobId===id)||state.events.some(x=>x.jobId===id)||state.tasks.some(x=>x.jobId===id))){notice('Deze werf heeft werkbonnen of afspraken. Verwijderen is geblokkeerd.',true);return}if(type==='entries'){
   const entry=state.entries.find(e=>e.id===id);
@@ -1194,7 +1194,29 @@ async function action(name,btn){const id=btn.dataset.id;
  }
  if(!confirm('Dit item verwijderen?'))return;await commit(s=>{s[type]=s[type].filter(x=>x.id!==id)});return}
  if(name==='job-status'){await commit(s=>{const j=s.jobs.find(x=>x.id===id);j.status=j.status==='Gepland'?'Bezig':j.status==='Bezig'?'Afgerond':'Gepland'});return}
- if(name==='quote-status'){await commit(s=>{const q=s.quotes.find(x=>x.id===id);q.status=q.status==='concept'?'sent':q.status==='sent'?'accepted':'concept'});return}
+ if(name==='quote-status'){
+  const quote=state.quotes.find(q=>q.id===id);
+  if(!quote)return notice('Offerte niet gevonden.',true);
+  if(quote.status==='accepted')return notice('Een aanvaarde offerte blijft bewaard. Gebruik Herzien voor een nieuw voorstel.',true);
+  const next=quote.status==='sent'?'accepted':'sent';
+  const ok=await commit(s=>{
+   const draft=s.quotes.find(q=>q.id===id);if(!draft)throw Error('Offerte niet gevonden.');
+   if(draft.status==='accepted')throw Error('Aanvaarde offertes kunnen niet opnieuw concept worden.');
+   draft.status=next;
+  });
+  if(ok)notice(next==='sent'?'Offerte als verzonden gemarkeerd.':'Offerte als aanvaard gemarkeerd.');
+  return
+}
+ if(name==='edit-quote'){makeForm('quote',{id});return}
+ if(name==='revise-quote'){
+  const source=state.quotes.find(q=>q.id===id);
+  if(!source)return notice('Offerte niet gevonden.',true);
+  if(source.status==='concept'||!source.status){makeForm('quote',{id});return}
+  const draft=state.quotes.find(q=>q.revisionOf===id&&(!q.status||q.status==='concept'));
+  if(draft){makeForm('quote',{id:draft.id});notice('Bestaande concept-herziening geopend.');}
+  else makeForm('quote',{copyId:id});
+  return
+ }
  if(name==='quote-job'){let q=state.quotes.find(x=>x.id===id);if(!q)return;const newId=uid();const ok=await commit(s=>{s.jobs.push({id:newId,title:q.title,clientId:q.clientId,address:'',budget:quoteTotal(q),status:'Gepland',sourceQuoteId:id})});if(ok){selectedJobId=newId;jobTab='overview';page='jobs';render();notice('Werf aangemaakt op basis van offerte.')}return}
  if(name==='print-quote'){const q=state.quotes.find(x=>x.id===id);printDoc('Offertevoorstel '+q.number,`<p>${esc(clientName(q.clientId))} · ${niceDate(q.date)}</p>`,q.lines,quoteTotal(q));return}
  if(name==='print-invoice'){const i=state.invoices.find(x=>x.id===id);const p=invoiceProposal(i);printDoc('CONCEPT '+i.number,`<p>${esc(p.client)} · ${niceDate(p.date)}<br>${esc(p.address)}</p>`,p.lines.map(l=>({title:l.description,qty:l.quantity,price:l.unitPrice})),p.lines.reduce((a,l)=>a+l.quantity*l.unitPrice,0));return}
