@@ -373,3 +373,33 @@
  .home-prepare-btn{display:block;margin-left:auto;margin-top:3px}
  .prep-shortcuts{grid-template-columns:1fr}
 }
+
+
+/* Machine cost cards v3.12: €/u or €/km, desktop and iPhone */
+.machine-rate-cards{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0;
+}
+.machine-rate-cards>div{background:#edf5ed;border:1px solid #d5e7d8;border-radius:10px;padding:13px 15px;display:grid;gap:4px;min-width:0}
+.machine-rate-cards>div:last-child{background:#e5f3e7}
+.machine-rate-cards small{font-size:11px;color:#52705e}
+.machine-rate-cards strong{font:600 24px Georgia,serif;color:#20533b;white-space:nowrap}
+.machine-rate-cards strong span{font:500 12px system-ui,-apple-system,sans-serif;color:#5d7765;margin-left:2px}
+.machine-warning{margin-bottom:15px}
+.machine-form{display:grid;gap:13px}
+.machine-form h3{margin:8px 0 0;padding-top:10px;border-top:1px solid #e6ede7}
+.machine-form>.form-grid{margin-bottom:3px}
+.machine-form-preview{
+ display:grid;grid-template-columns:1fr 1fr;gap:9px;
+ border:1px solid #d4e4d7;border-radius:10px;
+ background:#edf6ed;padding:12px;
+}
+.machine-form-preview strong{font-size:15px;color:#174e35;overflow-wrap:anywhere}
+@media (max-width:767px){
+ .machine-rate-cards{gap:7px}
+ .machine-rate-cards>div{padding:10px 11px}
+ .machine-rate-cards strong{font-size:21px}
+ .machine-form-preview{grid-template-columns:1fr}
+}
+@media (max-width:355px){
+ .machine-rate-cards{grid-template-columns:1fr}
+}
