@@ -349,6 +349,9 @@
 .prep-bottom-actions{border-top:1px solid #e6eee6;padding-top:12px}
 .prep-bottom-actions button{min-height:41px}
 @media (max-width:767px){
+ /* A modal must cover the fixed bottom navigation and the side drawer. */
+ .modal-layer{z-index:90}
+ .toast{z-index:110}
  .home-schedule-line{align-items:flex-start;gap:6px}
  .home-schedule-line .home-schedule-event{flex:1;min-width:0}
  .home-prepare-btn{max-width:120px;white-space:normal;min-height:42px;padding:7px 8px;line-height:1.2}
