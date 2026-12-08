@@ -38,3 +38,112 @@
 .billing-preview p{grid-column:1/-1;margin:0;color:#587060}
 .work-table{min-width:1020px}
 @media(max-width:680px){.billing-preview,.job-finance-summary{grid-template-columns:1fr}.billing-preview p{grid-column:auto}}
+
+
+/* iPhone layout v3.12: only presentation changes; storage and sync untouched */
+.mobile-bottom-nav,.mobile-menu-backdrop{display:none}
+@media (max-width:767px){
+  html{width:100%;-webkit-text-size-adjust:100%}
+  body{max-width:100%;overflow-x:hidden}
+  .app{display:block;min-height:100vh;min-height:100dvh}
+  .page{
+    width:100%;min-width:0;
+    padding:calc(18px + env(safe-area-inset-top,0px)) 14px calc(110px + env(safe-area-inset-bottom,0px));
+  }
+  .topbar{align-items:flex-start;gap:12px;margin-bottom:17px}
+  .topbar h1{font-size:clamp(24px,6.6vw,30px);overflow-wrap:anywhere}
+  .topbar .eyebrow{font-size:10px;letter-spacing:1.3px}
+  .top-actions{width:100%;justify-content:space-between;gap:10px}
+  .top-actions .secondary{min-height:44px}
+  .sync{font-size:12px}
+  .grid{gap:11px}
+  .grid.four{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .card{padding:15px;border-radius:14px}
+  .metric b{font-size:clamp(21px,6vw,28px);line-height:1.15;overflow-wrap:anywhere}
+  .metric .small{display:block;font-size:12px;line-height:1.35}
+  .section-head{align-items:flex-start}
+  .section-head h2{font-size:20px}
+  .list-row{gap:10px;align-items:flex-start}
+  .list-row>div{min-width:0;flex:1}
+  .list-row button{flex-shrink:0}
+  .toolbar{gap:8px}
+  .toolbar button,.top-actions button,.actions button{min-height:42px}
+  .form-grid,.job-info-grid,.client-contact-grid,.billing-preview,.job-finance-summary{grid-template-columns:1fr}
+  input,select,textarea{font-size:16px;min-height:45px;padding:11px 12px}
+  input[type="checkbox"],input[type="radio"]{min-height:0}
+  .line-editor{grid-template-columns:minmax(0,1fr) 60px 75px 36px;gap:5px}
+  .line-editor input{padding:10px 5px}
+  .line-editor button{min-width:36px}
+  .client-layout,.job-layout{grid-template-columns:1fr}
+  .client-list{max-height:230px}
+  .job-list{max-height:270px}
+  .client-tabs,.job-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:thin;padding-bottom:7px}
+  .client-tabs button,.job-tabs button{flex-shrink:0;white-space:nowrap;min-height:43px}
+  .table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+  .calendar-controls{align-items:stretch}
+  .calendar-controls>.toolbar{width:100%;justify-content:space-between}
+  .calendar,.month-grid{max-width:100%;-webkit-overflow-scrolling:touch}
+  .sidebar{
+    position:fixed;inset:0 auto 0 0;width:min(84vw,340px);
+    min-height:0;height:100vh;height:100dvh;z-index:62;
+    padding:calc(20px + env(safe-area-inset-top,0px)) 15px calc(18px + env(safe-area-inset-bottom,0px));
+    overflow-y:auto;overscroll-behavior:contain;
+    transform:translateX(-105%);visibility:hidden;pointer-events:none;
+    transition:transform .2s ease,visibility .2s;
+    box-shadow:10px 0 35px #0e2e2260;
+  }
+  .sidebar nav{display:grid;gap:3px;overflow:visible}
+  .sidebar .nav-btn{width:100%;min-height:46px;white-space:normal;margin:0}
+  .sidebar-bottom{display:block}
+  .sidebar .brand{margin:5px 7px 23px}
+  .mobile-menu-backdrop{
+    display:block;position:fixed;inset:0;z-index:61;border:0;
+    background:rgba(7,25,18,.54);opacity:0;visibility:hidden;
+    pointer-events:none;transition:opacity .2s ease,visibility .2s;
+  }
+  body.mobile-menu-open{overflow:hidden}
+  body.mobile-menu-open .sidebar{transform:translateX(0);visibility:visible;pointer-events:auto}
+  body.mobile-menu-open .mobile-menu-backdrop{opacity:1;visibility:visible;pointer-events:auto}
+  .mobile-bottom-nav{
+    display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;
+    position:fixed;left:0;right:0;bottom:0;z-index:40;width:100%;
+    padding:7px calc(5px + env(safe-area-inset-right,0px)) calc(7px + env(safe-area-inset-bottom,0px)) calc(5px + env(safe-area-inset-left,0px));
+    background:rgba(255,255,255,.98);border-top:1px solid #dfe7df;
+    box-shadow:0 -6px 25px #163c2a16;
+  }
+  .mobile-nav-btn{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    min-width:0;min-height:52px;padding:5px 1px;border:0;border-radius:12px;
+    background:transparent;color:#4d695a;font:600 11px/1.1 system-ui,-apple-system,sans-serif;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .mobile-nav-btn span{font-size:22px;line-height:1}
+  .mobile-nav-btn small{font-size:10px;font-weight:650;white-space:nowrap}
+  .mobile-nav-btn.active,.mobile-nav-btn[aria-current="page"]{background:#e8f3e8;color:#17563b}
+  .mobile-nav-btn:focus-visible{outline:2px solid #25694c;outline-offset:-2px}
+  .modal-layer{
+    align-items:flex-end;justify-content:center;padding:0;
+    overscroll-behavior:contain;
+  }
+  .modal{
+    width:100%;max-width:100%;max-height:calc(100dvh - 10px);
+    border-radius:20px 20px 0 0;
+    padding:21px 16px calc(24px + env(safe-area-inset-bottom,0px));
+    -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+  }
+  .modal-header{position:sticky;top:-21px;z-index:2;background:#fff;padding:6px 0 10px}
+  .modal-header h2{font-size:21px}
+  .icon-btn{min-width:44px;min-height:44px}
+  .login-screen{min-height:100vh;min-height:100dvh;padding:calc(20px + env(safe-area-inset-top,0px)) 16px calc(20px + env(safe-area-inset-bottom,0px))}
+  .login-card{padding:25px 20px}
+  .toast{left:12px;right:12px;bottom:calc(87px + env(safe-area-inset-bottom,0px));max-width:none}
+}
+@media (max-width:370px){
+  .page{padding-left:11px;padding-right:11px}
+  .card{padding:12px}
+  .mobile-nav-btn small{font-size:9px}
+  .line-editor{grid-template-columns:minmax(0,1fr) 52px 63px 30px}
+}
+@media (prefers-reduced-motion:reduce){
+  .sidebar,.mobile-menu-backdrop{transition:none!important}
+}
