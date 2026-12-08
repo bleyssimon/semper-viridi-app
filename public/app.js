@@ -160,7 +160,7 @@ const val=id=>$('#'+id)?.value.trim()||'';const num=id=>Number($('#'+id)?.value)
 function closeMobileMenu(){document.body.classList.remove('mobile-menu-open');document.getElementById('mobileMore')?.setAttribute('aria-expanded','false')}
 function toggleMobileMenu(){const open=document.body.classList.toggle('mobile-menu-open');document.getElementById('mobileMore')?.setAttribute('aria-expanded',String(open))}
 function syncMobileNav(){const primary=new Set(['dashboard','calendar','jobs','entries']);document.querySelectorAll('.mobile-nav-btn[data-page]').forEach(btn=>{const active=btn.dataset.page===page;btn.classList.toggle('active',active);if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current')});document.getElementById('mobileMore')?.classList.toggle('active',!primary.has(page))}
-function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['hours','◴','Gepresteerde uren'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO');syncMobileNav();updateMaintenanceTopAlert()}
+function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['hours','◴','Gepresteerde uren'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO');syncMobileNav()}
 const card=(inner)=>`<section class="card">${inner}</section>`;
 function render(){try{nav();$('#content').innerHTML=({dashboard,calendar,tasks,clients,jobs,entries,hours,articles,quotes,invoices,machines,portal,settings})[page]()}catch(error){console.error('Scherm kon niet worden geladen:',error);$('#content').innerHTML=`<section class="card"><h2>Dit onderdeel kon niet geladen worden</h2><p>${esc(error?.message||'Onbekende fout')}</p><button class="secondary" data-page="dashboard">Terug naar overzicht</button></section>`;notice('Er is een fout opgetreden bij het laden van dit onderdeel.',true)}}
 const dateRows=(start,n)=>Array.from({length:n},(_,i)=>nextDate(start,i));
@@ -186,7 +186,6 @@ function dashboard(){
   </div>`;
  }).join('');
  const hoursToday=state.entries.filter(e=>e.date===today()&&canonicalKind(e.kind)==='hours'&&e.worker).reduce((sum,e)=>sum+(Number(e.qty)||0),0);
- const maintAlerts=machineMaintenanceAlerts();
  return `${mode==='demo'?`<section class="card demo-banner" style="border-left:4px solid #347956"><strong>Oefenomgeving</strong><span class="demo-description"> · Fictieve klanten, werven en werkbonnen. Gebruik Instellingen om oefengegevens te laden.</span><span class="demo-mobile-help">Alleen fictieve gegevens</span><button class="secondary tiny" data-action="load-examples">Laad voorbeelden</button></section>`:''}
 
  <div class="home-layout">
@@ -194,10 +193,7 @@ function dashboard(){
    ${active.length?`<div class="home-deadline-list">${deadlines}</div>`:'<div class="home-empty-success">✓ Geen open deadlines. Alles is bijgewerkt.</div>'}
    <div class="home-panel-foot"><button class="ghost tiny" data-action="task">+ Deadline toevoegen</button></div>
    </section>
-   <div class="home-aside">${maintAlerts.length?`<section class="card maintenance-dashboard"><div class="section-head"><h2>🔧 Machineonderhoud</h2><button class="secondary tiny" data-action="show-maintenance">Alle machines</button></div>
-  ${maintAlerts.slice(0,4).map(a=>`<button class="maintenance-alert-item" data-action="focus-machine" data-id="${esc(a.machine.id)}"><span class="maintenance-severity ${a.priority>=2?'is-due':'is-soon'}">${esc(a.label)}</span><span><strong>${esc(a.machine.name)} · ${machineServiceLabels[a.kind]}</strong><small>${esc(a.when)}</small></span><span aria-hidden="true">›</span></button>`).join('')}
-  ${maintAlerts.length>4?`<button class="secondary tiny" data-action="show-maintenance">Nog ${maintAlerts.length-4} meldingen</button>`:''}</section>`:''}
-  <section class="card home-schedule"><div class="section-head"><h2>Planning</h2><button class="secondary tiny" data-page="calendar">Agenda</button></div>${schedule}</section>
+   <div class="home-aside"><section class="card home-schedule"><div class="section-head"><h2>Planning</h2><button class="secondary tiny" data-page="calendar">Agenda</button></div>${schedule}</section>
    <section class="card home-hours"><div><h3>Vandaag geregistreerd</h3><div class="home-hours-total">${hoursToday.toLocaleString('nl-BE',{maximumFractionDigits:2})} <small>persoonsuren</small></div></div><button class="secondary" data-page="hours">Uren per medewerker</button></section>
    </div>
  </div>`;
@@ -389,113 +385,23 @@ function machineRate(m){
 function rateEuro(n){return fmt(n)}
 
 
-const machineServiceLabels={minor:'Klein onderhoud',major:'Groot onderhoud'};
-function machineReading(m){return Number(m.unit==='km'?m.kilometres:m.hours)||0}
-function machineReadingUnit(m){return m.unit==='km'?'km':'u'}
-function machineAddMonths(date,months){
- const d=new Date(date+'T12:00:00');if(Number.isNaN(d.getTime()))return '';
- const originalDay=d.getDate();
- d.setDate(1);d.setMonth(d.getMonth()+Number(months||0));
- const max=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
- d.setDate(Math.min(originalDay,max));
- return dateString(d);
-}
-function machineMaintenanceStatus(m,kind,reference=today()){
- const p=m.maintenancePlans?.[kind];
- if(!p)return null;
- const reading=machineReading(m),unit=machineReadingUnit(m);
- const interval=Number(p.everyUnits)||0;
- const nextAt=p.nextAt==null||p.nextAt===''?null:Number(p.nextAt);
- const hasCounter=nextAt!==null&&Number.isFinite(nextAt)&&nextAt>=0;
- const dueDate=typeof p.nextDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(p.nextDate)?p.nextDate:'';
- if(!hasCounter&&!dueDate)return null;
- const counterDiff=hasCounter?nextAt-reading:null;
- const nearCounter=hasCounter&&counterDiff>0&&counterDiff<=Math.max(unit==='km'?250:10,interval*0.10);
- const byCounterLate=hasCounter&&counterDiff<0;
- const byCounterDue=hasCounter&&counterDiff===0;
- const byDateLate=dueDate&&dueDate<reference;
- const byDateDue=dueDate&&dueDate===reference;
- const nearDate=dueDate&&dueDate>reference&&dueDate<=nextDate(reference,30);
- const priority=byCounterLate||byDateLate?3:byCounterDue||byDateDue?2:nearCounter||nearDate?1:0;
- const counterText=hasCounter?`bij ${nextAt.toLocaleString('nl-BE',{maximumFractionDigits:1})} ${unit}`:'';
- const dateText=dueDate?'uiterlijk '+niceDate(dueDate):'';
- return {kind,priority,label:priority===3?'Te laat':priority===2?'Onderhoud nodig':priority===1?'Binnenkort':'Gepland',
-  when:[counterText,dateText].filter(Boolean).join(' · '),
-  reading,remaining:counterDiff,unit,nextAt,dueDate};
-}
-function machineMaintenanceAlerts(){
- const result=[];
- for(const m of state.machines||[])for(const kind of ['minor','major']){
-  const status=machineMaintenanceStatus(m,kind);
-  if(status&&status.priority>0)result.push({machine:m,...status});
- }
- return result.sort((a,b)=>b.priority-a.priority||(a.kind!==b.kind?(a.kind==='major'?-1:1):a.machine.name.localeCompare(b.machine.name,'nl')));
-}
-function updateMaintenanceTopAlert(){
- const button=$('#maintenanceTopAlert');if(!button)return;
- const alerts=machineMaintenanceAlerts();
- button.classList.toggle('hidden',!alerts.length);
- if(alerts.length){
-  const urgent=alerts.filter(x=>x.priority>=2).length;
-  button.textContent='🔧 '+[urgent?urgent+' nodig':'',alerts.length>urgent?(alerts.length-urgent)+' binnenkort':''].filter(Boolean).join(' · ');
-  button.setAttribute('aria-label',urgent+' onderhoudsbeurten nodig, '+(alerts.length-urgent)+' binnenkort. Open Machinepark.');
- }
-}
-function maintenancePlanFields(prefix,label,plan,unit){
- const p=plan||{};
- const suffix=unit==='km'?'km':'draaiuren';
- return `<div class="maintenance-plan-settings"><h4>${label}</h4>
- <div class="form-grid">
- ${field('Om de hoeveel '+suffix+'? (0 = geen herhaling)','f'+prefix+'Interval','number',p.everyUnits??0,'min="0" step="1"')}
- ${field('Om de hoeveel maanden? (0 = geen herhaling)','f'+prefix+'Months','number',p.everyMonths??0,'min="0" max="120" step="1"')}
- ${field('Volgend onderhoud bij tellerstand','f'+prefix+'NextAt','number',p.nextAt??'','min="0" step="0.1" placeholder="Automatisch vanaf huidige stand"')}
- ${field('Volgend onderhoud uiterlijk op','f'+prefix+'NextDate','date',p.nextDate||'')}
- </div></div>`;
-}
-function machinePlanFromForm(prefix,reading){
- const everyUnits=num('f'+prefix+'Interval'),everyMonths=num('f'+prefix+'Months');
- const rawAt=val('f'+prefix+'NextAt'),nextDateValue=val('f'+prefix+'NextDate');
- const nextAt=rawAt!==''?Number(rawAt):everyUnits>0?reading+everyUnits:null;
- const nextDue=nextDateValue||(everyMonths>0?machineAddMonths(today(),everyMonths):'');
- need(Number.isFinite(everyUnits)&&everyUnits>=0&&Number.isInteger(everyUnits),'Onderhoudsinterval moet een geheel positief aantal draaiuren of kilometers zijn.');
- need(Number.isInteger(everyMonths)&&everyMonths>=0&&everyMonths<=120,'Maandinterval moet een geheel getal van 0 tot 120 zijn.');
- need(nextAt===null||Number.isFinite(nextAt)&&nextAt>=0,'Vul een geldige tellerstand voor onderhoud in.');
- return {everyUnits,everyMonths,nextAt,nextDate:nextDue};
-}
-
 function machines(){
- const alerts=machineMaintenanceAlerts();
- const summary=alerts.length?`<section class="card maintenance-overview"><div class="section-head"><div><h2>🔧 Onderhoudsmeldingen</h2><p class="small muted">Meldingen verschijnen ook bovenaan de app zodra een beurt nadert.</p></div><span class="pill ${alerts.some(x=>x.priority>=2)?'red':'amber'}">${alerts.length} aandachtspunten</span></div>
- ${alerts.map(a=>`<button class="maintenance-alert-item" data-action="focus-machine" data-id="${esc(a.machine.id)}"><span class="maintenance-severity ${a.priority>=2?'is-due':'is-soon'}">${esc(a.label)}</span><span><strong>${esc(a.machine.name)} · ${machineServiceLabels[a.kind]}</strong><small>${esc(a.when)}</small></span><span aria-hidden="true">›</span></button>`).join('')}</section>`:'';
  const cards=state.machines.map(m=>{
-  const logs=state.machineLogs.filter(x=>x.machineId===m.id),total=logs.reduce((sum,l)=>sum+Number(l.cost||0),0),rate=machineRate(m);
-  const unit=rate?.unit||m.unit||'u';
-  const plans=['minor','major'].map(kind=>{
-   const status=machineMaintenanceStatus(m,kind);
-   const name=machineServiceLabels[kind];
-   const p=m.maintenancePlans?.[kind];
-   return `<div class="maintenance-status-row"><div class="maintenance-status-content"><strong>${name}</strong>
-    ${status?`<span class="maintenance-severity ${status.priority>=2?'is-due':status.priority===1?'is-soon':'is-planned'}">${status.label}</span><small>${esc(status.when)}</small>`:'<small class="muted">Nog geen onderhoudsschema ingesteld</small>'}
-    ${p?.lastDate?`<small>Laatste beurt: ${niceDate(p.lastDate)}</small>`:''}</div>
-    <button class="secondary tiny" data-action="machine-log" data-id="${esc(m.id)}" data-service-type="${kind}">+ Uitgevoerd</button></div>`;
-  }).join('');
-  return `<section class="card machine-item-card" data-machine-id="${esc(m.id)}"><div class="section-head"><div><h3>${esc(m.name)}</h3><span class="small muted">${esc(m.type||'Machine')}</span></div><span class="pill ${m.nextService&&m.nextService<today()?'red':'amber'}">${m.nextService?'Oude onderhoudsdatum '+niceDate(m.nextService):'Machinefiche'}</span></div>
-   <div class="machine-maintenance-status">${plans}</div>
-   ${rate?`<div class="machine-rate-cards"><div><small>Standaard interne kost</small><strong>${rateEuro(rate.internal)}<span>/${unit}</span></strong></div><div><small>Standaard verkoopprijs</small><strong>${rateEuro(rate.sale)}<span>/${unit}</span></strong></div></div>
-   <div class="machine-fuel-comparison" aria-label="Vergelijking met en zonder brandstof">
+  const rate=machineRate(m),unit=m.unit==='km'?'km':'u';
+  return `<section class="card machine-item-card"><div class="section-head"><div><h3>${esc(m.name)}</h3><span class="small muted">${esc(m.type||'Machine')} · Prijs per ${unit==='km'?'kilometer':'draaiuur'}</span></div></div>
+  ${rate?`<div class="machine-rate-cards"><div><small>Interne kostprijs</small><strong>${rateEuro(rate.internal)}<span>/${unit}</span></strong></div><div><small>Verkoopprijs excl. btw</small><strong>${rateEuro(rate.sale)}<span>/${unit}</span></strong></div></div>
+  <div class="machine-fuel-comparison" aria-label="Kostprijzen met en zonder brandstof">
     <div class="machine-fuel-option ${rate.includeFuel?'is-selected':''}"><strong>Met brandstof</strong><small>Intern: ${rateEuro(rate.internalWithFuel)}/${unit}</small><small>Verkoop: ${rateEuro(rate.saleWithFuel)}/${unit}</small>${rate.includeFuel?'<span class="machine-fuel-selected">Gekozen tarief</span>':''}</div>
     <div class="machine-fuel-option ${!rate.includeFuel?'is-selected':''}"><strong>Zonder brandstof</strong><small>Intern: ${rateEuro(rate.internalExFuel)}/${unit}</small><small>Verkoop: ${rateEuro(rate.saleExFuel)}/${unit}</small>${!rate.includeFuel?'<span class="machine-fuel-selected">Gekozen tarief</span>':''}</div>
-   </div><p class="small muted">Geschatte brandstof: ${rateEuro(rate.fuel)}/${unit} · ${esc(m.annualUse)} ${unit}/jaar · zonder bediener</p>`:'<div class="notice warn">Vul de kostenparameters in om een kostprijs per uur of kilometer te berekenen.</div>'}
-   <p class="small muted">${unit==='km'?esc(m.kilometres||0)+' km':esc(m.hours||0)+' draaiuren'} · ${fmt(total)} onderhoudskosten geregistreerd${m.expectedLife?' · '+esc(m.expectedLife):''}</p>
-   <div class="toolbar machine-item-actions"><button class="primary tiny" data-action="edit-machine" data-id="${esc(m.id)}">Wijzig fiche / schema</button><button class="secondary tiny" data-action="machine-log" data-id="${esc(m.id)}">+ Onderhoud / kost</button><button class="secondary tiny" data-action="machine-hours" data-id="${esc(m.id)}">${unit==='km'?'Kilometers':'Draaiuren'}</button><button class="danger tiny" data-action="delete-machine" data-id="${esc(m.id)}">Verwijder machine</button></div>
-   ${logs.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,4).map(l=>`<div class="list-row small"><span>${niceDate(l.date)} · ${esc(machineServiceLabels[l.serviceType]||l.title)}${machineServiceLabels[l.serviceType]?' · '+esc(l.title):''}${l.reading!=null?' · '+esc(l.reading)+' '+esc(l.unit||unit):''}</span><b>${fmt(l.cost)}</b></div>`).join('')}
-   </section>`;
+  </div><p class="small muted">Geschatte brandstof: ${rateEuro(rate.fuel)}/${unit} · ${esc(m.annualUse)} ${unit}/jaar · zonder bestuurder.</p>`
+  :'<p class="small muted">Vul de aankoopwaarde, levensduur en het jaarlijkse gebruik in om de prijs te berekenen.</p>'}
+  <div class="toolbar machine-item-actions"><button class="primary tiny" data-action="edit-machine" data-id="${esc(m.id)}">Wijzig prijsberekening</button><button class="danger tiny" data-action="delete-machine" data-id="${esc(m.id)}">Verwijder machine</button></div></section>`;
  });
- return `<div class="section-head"><div><h2>Machinepark & onderhoud</h2><p class="small muted">Klein en groot onderhoud apart plannen, en per machine de interne en commerciële eenheidsprijzen beheren.</p></div><div class="toolbar"><button class="secondary" data-action="seed-machines">+ Jouw 9 machines laden</button><button class="primary" data-action="machine">+ Machine toevoegen</button></div></div>
- ${summary}
- <div class="warning-box small machine-warning">Stel voor elke machine zelf de onderhoudsintervallen in volgens de handleiding. Een melding verschijnt wanneer de tellerstand bereikt wordt, binnen de laatste 10% van het interval, of wanneer een onderhoudsdatum binnen 30 dagen valt. Dit zijn meldingen <strong>in de app</strong>, geen achtergrond-pushberichten. Aankoopwaarden, jaarlijkse inzet en kosten zijn deels nog ramingen.</div>
- <div class="grid two">${cards.join('')||card('<div class="empty">Nog geen machines. Je kunt je 9 opgegeven machines in één keer toevoegen.</div>')}</div>`;
+ return `<div class="section-head"><div><h2>Machinekostprijzen</h2><p class="small muted">Bepaal voor elke machine een tarief per uur of kilometer. Inclusief of exclusief brandstof, zonder bestuurder.</p></div><div class="toolbar"><button class="secondary" data-action="seed-machines">+ Jouw 9 machines laden</button><button class="primary" data-action="machine">+ Machine toevoegen</button></div></div>
+ <div class="warning-box small machine-warning">De tarieven zijn schattingen op basis van aankoopwaarde, restwaarde, afschrijving, jaarlijkse inzet, vaste kosten, brandstof en gemiddelde slijtage- of herstellingskosten. Je kunt alle aannames per machine aanpassen.</div>
+ <div class="grid two">${cards.join('')||card('<div class="empty">Nog geen machines. Voeg een machine toe of laad je negen machines met voorlopige tarieven.</div>')}</div>`;
 }
+
 function portal(){return `${card(`<h2>Klantenportaal</h2><p>Maak per klant een unieke, tijdelijk geldige link. De klant kan daarmee zijn eigen werfstatus, geplande afspraken en gedeelde documentenoverzichten bekijken. Interne marges en de gegevens van andere klanten zijn niet zichtbaar.</p><div class="warning-box">Portaallinks kunnen alleen worden aangemaakt wanneer de online database werkt. Deel links alleen met de bedoelde klant en controleer de informatie voordat je ze doorstuurt.</div><div class="stack" style="margin-top:16px">${state.clients.map(c=>`<div class="list-row"><b>${esc(c.name)}</b><button class="primary tiny" data-action="portal-link" data-id="${c.id}">Maak klantlink (14 dagen)</button></div>`).join('')||'<p class="muted">Voeg eerst een klant toe.</p>'}</div>`)}`}
 function settings(){return `${card(`<h2>Oefenen met fictieve gegevens</h2><p class="small muted">Maak voorbeeldklanten, werven, afspraken, deadlines, werkbonnen, artikelen, offertes en machines aan. Alle voorbeelden beginnen met DEMO en zijn niet echt. Je eigen gegevens blijven staan.</p><div class="toolbar"><button class="primary" data-action="load-examples">+ Laad oefengegevens</button><button class="secondary" data-action="clear-examples">Verwijder alleen voorbeelden</button></div><p class="small muted">${countExamples()} voorbeeldrecords aanwezig. Laden en wissen kan alleen in lokale demomodus; voorbeeldfacturen zijn niet bedoeld voor Peppol of verzending.</p>`)}<div style="height:16px"></div>${card(`<h2>Bedrijfsinstellingen</h2><div class="form-grid">${field('Uurtarief excl. btw (€)','settingRate','number',state.settings.hourlyRate,'step="0.01" min="0"')}${field('Interne arbeidskost per uur (€)','settingCost','number',state.settings.internalCost,'step="0.01" min="0"')}${field('Bedrijfsnaam','settingCompany','text',state.settings.company)}${field('Btw-nummer','settingVat','text',state.settings.vatNumber)}${field('Dexxter Inbox (weergave)','settingDexxter','email',state.settings.dexxter)}<div class="full"><button class="primary" data-action="save-settings">Instellingen opslaan</button></div></div>`)}<div style="height:16px"></div>${card(`<h2>Opslag en back-up</h2><p><strong>Modus:</strong> ${mode==='online'?'Online database met gebruikerslogin':'Lokale demonstratie in deze browser'}</p><p class="small muted">${mode==='online'?'Wijzigingen worden versiegecontroleerd opgeslagen in Supabase. Bij gelijktijdige bewerking moet je eerst vernieuwen.':'Gebruik dit niet als enige opslag van echte bedrijfsgegevens. Voor online toegang moeten Supabase en hosting ingesteld zijn.'}</p><div class="toolbar"><button class="secondary" data-action="backup">Exporteer back-up (JSON)</button><button class="secondary" data-action="import">Importeer back-up</button><button class="ghost" data-action="reload">Ververs gegevens</button><input id="importFile" type="file" accept=".json,application/json" class="hidden"></div>`)}<div style="height:16px"></div>${card(`<h2>Microsoft 365 / Dexxter</h2><p>Afzender: <strong>info@semperviridi.be</strong> · Ontvanger: <strong>${esc(state.settings.dexxter)}</strong></p><p class="small muted">Server gebruikt Microsoft Graph met afzonderlijke tenant-/app-geheimen. Bewaar geen Microsoft-wachtwoorden in deze app.</p><button class="secondary" data-action="dispatches">Bekijk verzendstatus</button><div id="dispatchList" class="small muted"></div>`)}`}
 function openModal(title,body){$('#modalTitle').textContent=title;$('#modalBody').innerHTML=body;$('#modalLayer').classList.remove('hidden')}
