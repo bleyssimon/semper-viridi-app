@@ -53,11 +53,11 @@ function exampleRecords(){
  quotes:[{id:'example-quote-1',number:'DEMO-OFF-001',clientId:'example-client-2',title:'DEMO — Aanleg vasteplantenborder',date:d(0),lines:[{title:'Planten Salvia P9',qty:36,price:1.75},{title:'Aanleg en bodemverbetering',qty:8,price:45}],status:'concept',total:423}],
  invoices:[{id:'example-invoice-1',number:'DEMO-CONCEPT-001',clientId:'example-client-3',date:d(0),entryIds:[],total:0,status:'concept'}],
  machines:[
-  {id:'example-machine-1',name:'DEMO — Compacttractor',type:'Tractor',hours:682,nextService:d(20)},
-  {id:'example-machine-2',name:'DEMO — Haagschaar',type:'Tuingereedschap',hours:125,nextService:d(35)},
-  {id:'example-machine-3',name:'DEMO — Holmac plantmachine',type:'Boomkwekerij',hours:205,nextService:d(60)}
+  {id:'example-machine-1',name:'DEMO — Compacttractor',type:'Tractor'},
+  {id:'example-machine-2',name:'DEMO — Haagschaar',type:'Tuingereedschap'},
+  {id:'example-machine-3',name:'DEMO — Holmac plantmachine',type:'Boomkwekerij'}
  ],
- machineLogs:[{id:'example-log-1',machineId:'example-machine-1',date:d(-6),title:'DEMO — Olie en filters',cost:128.50}]
+ machineLogs:[]
  };
 }
 function countExamples(){return Object.keys(exampleRecords()).reduce((n,k)=>n+(state[k]||[]).filter(x=>String(x.id).startsWith(examplePrefix)).length,0)}
@@ -72,6 +72,7 @@ async function clearExamples(){if(mode!=='demo')return notice('Dit kan alleen in
  if(ok)notice('Alle fictieve voorbeelden verwijderd. Eigen gegevens behouden.');
 }
 
+let hoursMonth=today().slice(0,7),hoursWorkerKey=null;
 let state=initState(),revision=0,mode='demo',page='dashboard',view='week',cursor=today(),token='',refreshToken='',tokenExpiresAt=0,refreshInFlight=null,config={},saving=false,toastTimer,dialog=null,openWorkJob=null,taskFilter='open';
 // Session is only kept in memory: closing the tab requires a new login. No password is stored.
 function clearSession(){token='';refreshToken='';tokenExpiresAt=0}
@@ -156,13 +157,137 @@ const partOptions=(jobId,selected='')=>`<option value="">Algemeen / geen werfdee
 const field=(label,id,type='text',value='',extra='')=>`<label>${label}<input id="${id}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 const select=(label,id,opts)=>`<label>${label}<select id="${id}">${opts}</select></label>`;
 const val=id=>$('#'+id)?.value.trim()||'';const num=id=>Number($('#'+id)?.value)||0;
-function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO')}
+function closeMobileMenu(){document.body.classList.remove('mobile-menu-open');document.getElementById('mobileMore')?.setAttribute('aria-expanded','false')}
+function toggleMobileMenu(){const open=document.body.classList.toggle('mobile-menu-open');document.getElementById('mobileMore')?.setAttribute('aria-expanded',String(open))}
+function syncMobileNav(){const primary=new Set(['dashboard','calendar','jobs','entries']);document.querySelectorAll('.mobile-nav-btn[data-page]').forEach(btn=>{const active=btn.dataset.page===page;btn.classList.toggle('active',active);if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current')});document.getElementById('mobileMore')?.classList.toggle('active',!primary.has(page))}
+function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['hours','◴','Gepresteerde uren'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO');syncMobileNav()}
 const card=(inner)=>`<section class="card">${inner}</section>`;
-function render(){try{nav();$('#content').innerHTML=({dashboard,calendar,tasks,clients,jobs,entries,articles,quotes,invoices,machines,portal,settings})[page]()}catch(error){console.error('Scherm kon niet worden geladen:',error);$('#content').innerHTML=`<section class="card"><h2>Dit onderdeel kon niet geladen worden</h2><p>${esc(error?.message||'Onbekende fout')}</p><button class="secondary" data-page="dashboard">Terug naar overzicht</button></section>`;notice('Er is een fout opgetreden bij het laden van dit onderdeel.',true)}}
+function render(){try{nav();$('#content').innerHTML=({dashboard,calendar,tasks,clients,jobs,entries,hours,articles,quotes,invoices,machines,portal,settings})[page]()}catch(error){console.error('Scherm kon niet worden geladen:',error);$('#content').innerHTML=`<section class="card"><h2>Dit onderdeel kon niet geladen worden</h2><p>${esc(error?.message||'Onbekende fout')}</p><button class="secondary" data-page="dashboard">Terug naar overzicht</button></section>`;notice('Er is een fout opgetreden bij het laden van dit onderdeel.',true)}}
 const dateRows=(start,n)=>Array.from({length:n},(_,i)=>nextDate(start,i));
 function itemEvents(date){return [...state.events.filter(e=>e.date===date).map(e=>({...e,kind:'event'})),...state.tasks.filter(t=>t.date===date&&!t.done).map(t=>({...t,kind:'deadline'}))].sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'))}
-function eventChip(e){let cl=e.kind==='deadline'?'deadline':e.jobId?'job':'';const checklist=(e.packing||[]),ready=checklist.filter(x=>x.done).length;return `<button type="button" class="event-chip ${cl}" ${e.kind==='deadline'?`data-action="open-task"`:`data-action="open-event"`} data-id="${esc(e.id)}" title="Open ${esc(e.title)}">${e.start?esc(e.start)+' · ':''}${esc(e.title)}${checklist.length?` <span class="packing-count">☑ ${ready}/${checklist.length}</span>`:''}</button>`}
-function dashboard(){const next3=dateRows(today(),3),due=state.tasks.filter(x=>!x.done).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,6);const open=state.entries.filter(x=>!x.invoiced&&isBillable(x)).reduce((a,e)=>a+entryTotal(e),0);return `${mode==='demo'?`<section class="card" style="border-left:4px solid #347956"><strong>Oefenomgeving</strong> · Je kunt fictieve klanten, werven en werkbonnen toevoegen via <strong>Instellingen → Laad oefengegevens</strong>. Voorbeelden zijn herkenbaar aan DEMO. <button class="secondary tiny" data-action="load-examples">Laad voorbeelden</button></section>`:''}<div class="grid four">${[['Klanten',state.clients.length],['Geplande afspraken',state.events.length],['Open deadlines',state.tasks.filter(t=>!t.done).length],['Nog te factureren',fmt(open)]].map(([l,v])=>card(`<div class="metric"><span class="small">${l}</span><b>${v}</b></div>`)).join('')}</div><div style="height:18px"></div><div class="grid two">${card(`<div class="section-head"><h2>Vandaag en komende 2 dagen</h2><button class="secondary tiny" data-page="calendar">Open agenda</button></div>${next3.map(d=>`<div class="list-row"><div><strong>${niceDate(d)}</strong>${itemEvents(d).length?itemEvents(d).map(e=>`<button class="home-event ${e.kind==='deadline'?'is-deadline':''}" data-action="${e.kind==='deadline'?'open-task':'open-event'}" data-id="${esc(e.id)}">${e.start?esc(e.start)+' · ':''}${esc(e.title)} <span aria-hidden="true">›</span></button>`).join(''):'<span class="small muted">Geen afspraken</span>'}</div><button class="ghost tiny" data-action="quick" data-date="${d}">+ afspraak</button></div>`).join('')}`)}${card(`<div class="section-head"><h2>Open deadlines</h2><button class="secondary tiny" data-action="task">+ taak</button></div>${due.length?due.map(t=>`<div class="list-row"><div><button class="task-title" data-action="open-task" data-id="${esc(t.id)}"><strong>${esc(t.title)}</strong><span class="small ${t.date<today()?'muted':''}">${niceDate(t.date)} · ${esc(t.clientId?clientName(t.clientId):'Eigen bedrijf')} · ${taskProgress(t).done}/${taskProgress(t).total} fases</span></button></div><button class="secondary tiny" data-action="open-task" data-id="${esc(t.id)}">Open →</button></div>`).join(''):'<p class="muted">Geen open deadlines.</p>'}`)}</div><div style="height:17px"></div>${card(`<div class="section-head"><h2>Snel registreren</h2></div><div class="toolbar"><button class="primary" data-action="entry">+ Werkuren / materiaal</button><button class="secondary" data-action="job">+ Nieuwe werf</button><button class="secondary" data-action="quote">+ Offerte</button><button class="secondary" data-action="machine">+ Machine</button></div><p class="small muted">Alle bedragen zijn indicatief excl. btw. Verwerking van definitieve facturen gebeurt in Dexxter.</p>`)}`}
+function eventChip(e){let cl=e.kind==='deadline'?'deadline':e.jobId?'job':'';const job=e.jobId?state.jobs.find(j=>j.id===e.jobId):null,werf=prepTotals(job),checklist=e.packing||[],ready=checklist.filter(x=>x.done).length+werf.done,total=checklist.length+werf.total;return `<button type="button" class="event-chip ${cl}" ${e.kind==='deadline'?`data-action="open-task"`:`data-action="open-event"`} data-id="${esc(e.id)}" title="Open ${esc(e.title)}">${e.start?esc(e.start)+' · ':''}${esc(e.title)}${total?` <span class="packing-count">🎒 ${ready}/${total}</span>`:''}</button>`}
+function dashboard(){
+ const active=state.tasks.filter(t=>!t.done).sort((a,b)=>a.date.localeCompare(b.date)||({dringend:0,hoog:1,normaal:2,laag:3}[a.priority||'normaal']-({dringend:0,hoog:1,normaal:2,laag:3}[b.priority||'normaal'])));
+ const late=active.filter(t=>t.date<today()).length,dueToday=active.filter(t=>t.date===today()).length;
+ const deadlines=active.slice(0,7).map(t=>{
+  const progress=taskProgress(t),isLate=t.date<today(),isToday=t.date===today();
+  const status=isLate?'Te laat':isToday?'Vandaag':niceDate(t.date);
+  return `<button type="button" class="home-deadline ${isLate?'late':isToday?'today-due':''}" data-action="open-task" data-id="${esc(t.id)}">
+    <span class="home-deadline-date ${isLate?'late':isToday?'today-due':''}">${esc(status)}</span>
+    <span class="home-deadline-body"><strong>${esc(t.title)}</strong><small>${esc(t.jobId?jobName(t.jobId):t.clientId?clientName(t.clientId):'Eigen bedrijf')} · ${progress.done}/${progress.total} fases</small></span><span class="home-deadline-arrow" aria-hidden="true">›</span>
+  </button>`;
+ }).join('');
+ const days=dateRows(today(),3);
+ const schedule=days.map(d=>{
+  const items=itemEvents(d);
+  return `<div class="home-schedule-day"><div class="home-schedule-title"><strong>${d===today()?'Vandaag':d===nextDate(today(),1)?'Morgen':niceDate(d)}</strong><button class="ghost tiny" data-action="quick" data-date="${esc(d)}">+ Afspraak</button></div>
+  ${items.length?items.slice(0,5).map(e=>`<div class="home-schedule-line"><button type="button" class="home-schedule-event" data-action="${e.kind==='deadline'?'open-task':'open-event'}" data-id="${esc(e.id)}"><span>${esc(e.start||(e.kind==='deadline'?'!':'–'))}</span><strong>${esc(e.title)}</strong></button>${e.kind!=='deadline'&&e.jobId&&state.jobs.some(j=>j.id===e.jobId)?`<button type="button" class="secondary tiny home-prepare-btn" data-action="job-prep" data-id="${esc(e.jobId)}" data-event="${esc(e.id)}">🎒 Meenemen</button>`:''}</div>`).join(''):'<p class="small muted home-no-events">Geen afspraken of deadlines</p>'}
+  ${items.length>5?`<button class="secondary tiny" data-page="calendar">Nog ${items.length-5} bekijken</button>`:''}
+  </div>`;
+ }).join('');
+ const hoursToday=state.entries.filter(e=>e.date===today()&&canonicalKind(e.kind)==='hours'&&e.worker).reduce((sum,e)=>sum+(Number(e.qty)||0),0);
+ return `${mode==='demo'?`<section class="card demo-banner" style="border-left:4px solid #347956"><strong>Oefenomgeving</strong><span class="demo-description"> · Fictieve klanten, werven en werkbonnen. Gebruik Instellingen om oefengegevens te laden.</span><span class="demo-mobile-help">Alleen fictieve gegevens</span><button class="secondary tiny" data-action="load-examples">Laad voorbeelden</button></section>`:''}
+
+ <div class="home-layout">
+   <section class="card home-deadlines"><div class="section-head"><div><h2>Deadlines</h2><p class="small muted">${late?`${late} te laat · `:''}${dueToday?`${dueToday} vandaag · `:''}${active.length} open</p></div><button class="secondary tiny" data-page="tasks">Bekijk alles</button></div>
+   ${active.length?`<div class="home-deadline-list">${deadlines}</div>`:'<div class="home-empty-success">✓ Geen open deadlines. Alles is bijgewerkt.</div>'}
+   <div class="home-panel-foot"><button class="ghost tiny" data-action="task">+ Deadline toevoegen</button></div>
+   </section>
+   <div class="home-aside"><section class="card home-schedule"><div class="section-head"><h2>Planning</h2><button class="secondary tiny" data-page="calendar">Agenda</button></div>${schedule}</section>
+   <section class="card home-hours"><div><h3>Vandaag geregistreerd</h3><div class="home-hours-total">${hoursToday.toLocaleString('nl-BE',{maximumFractionDigits:2})} <small>persoonsuren</small></div></div><button class="secondary" data-page="hours">Uren per medewerker</button></section>
+   </div>
+ </div>`;
+}
+function hoursMonthlyData(month){
+ const peopleMap=new Map();
+ for(const entry of state.entries||[]){
+  if(canonicalKind(entry.kind)!=='hours'||typeof entry.date!=='string'||entry.date.slice(0,7)!==month)continue;
+  const quantity=Number(entry.qty);
+  if(!Number.isFinite(quantity)||quantity<=0)continue;
+  const original=String(entry.worker||'').trim().replace(/\s+/g,' ')||'Niet toegewezen';
+  const name=original.toLocaleLowerCase('nl-BE')==='ikzelf'?'Oude uren (nog toe te wijzen)':original;
+  const key=name.toLocaleLowerCase('nl-BE');
+  if(!peopleMap.has(key))peopleMap.set(key,{key,name,total:0,internalCostTotal:0,entries:[]});
+  const person=peopleMap.get(key);
+  person.total+=quantity;
+  person.internalCostTotal+=quantity*(Number.isFinite(Number(entry.cost))&&Number(entry.cost)>=0?Number(entry.cost):0);
+  person.entries.push(entry);
+ }
+ const people=[...peopleMap.values()].map(person=>{
+  const jobs=new Map(),days=new Set();
+  for(const entry of person.entries){
+   days.add(entry.date);
+   const job=state.jobs.find(j=>j.id===entry.jobId);
+   const jobKey=job?.id|| (entry.jobId?'ontbreekt:'+entry.jobId:'niet-gekoppeld');
+   if(!jobs.has(jobKey))jobs.set(jobKey,{
+    id:job?.id||'',title:job?.title|| (entry.jobId?'Werf niet meer gevonden':'Niet gekoppeld aan een werf'),
+    address:job?.address||'',total:0,internalCostTotal:0,entries:[]
+   });
+   const group=jobs.get(jobKey);
+   group.total+=Number(entry.qty);
+   group.internalCostTotal+=Number(entry.qty)*(Number.isFinite(Number(entry.cost))&&Number(entry.cost)>=0?Number(entry.cost):0);
+   group.entries.push(entry);
+  }
+  return {...person,days:days.size,jobs:[...jobs.values()].map(job=>({
+   ...job,entries:job.entries.sort((a,b)=>b.date.localeCompare(a.date)||String(a.id).localeCompare(String(b.id)))
+  })).sort((a,b)=>b.total-a.total||a.title.localeCompare(b.title,'nl'))};
+ }).sort((a,b)=>b.total-a.total||a.name.localeCompare(b.name,'nl'));
+ return {people,total:people.reduce((sum,p)=>sum+p.total,0),registrations:people.reduce((sum,p)=>sum+p.entries.length,0)};
+}
+
+function hoursMonthShift(month,step){
+ const date=new Date(month+'-01T12:00:00');
+ if(!Number.isFinite(date.getTime())||!Number.isInteger(step))return today().slice(0,7);
+ date.setMonth(date.getMonth()+step);
+ return dateString(date).slice(0,7);
+}
+
+function hours(){
+ const data=hoursMonthlyData(hoursMonth);
+ const hoursFmt=n=>Number(n).toLocaleString('nl-BE',{minimumFractionDigits:0,maximumFractionDigits:2});
+ const monthLabel=new Date(hoursMonth+'-01T12:00:00').toLocaleDateString('nl-BE',{month:'long',year:'numeric'});
+ return `<div class="section-head hours-heading"><div><h2>Gepresteerde uren</h2><p class="small muted">Maandtotaal per medewerker. Tik op iemand om de werven en werkdagen te zien.</p></div><div class="toolbar hours-heading-actions"><button class="secondary" data-action="team-manage">Medewerkers beheren</button><button class="primary" data-action="day-close">+ Dag afsluiten</button></div></div>
+ <div class="hours-month-toolbar">
+  <div class="hours-month-navigation">
+   <button type="button" class="secondary" data-action="hours-month-nav" data-shift="-1" aria-label="Vorige maand">‹</button>
+   <strong>${esc(monthLabel)}</strong>
+   <button type="button" class="secondary" data-action="hours-month-nav" data-shift="1" aria-label="Volgende maand">›</button>
+  </div>
+  <button type="button" class="ghost tiny" data-action="hours-current-month">Deze maand</button>
+ </div>
+ <section class="card hours-month-card">
+  <div class="hours-month-summary">
+   <div><span class="small muted">Totaal ${esc(monthLabel)}</span><strong>${hoursFmt(data.total)} <small>persoonsuren</small></strong></div>
+   <div><span class="small muted">Medewerkers</span><strong>${data.people.filter(person=>person.key!=='niet toegewezen').length}</strong></div>
+   <div><span class="small muted">Registraties</span><strong>${data.registrations}</strong></div>
+  </div>
+  <div class="hours-month-persons">
+   ${data.people.length?data.people.map(person=>{
+    const expanded=person.key===hoursWorkerKey;
+    return `<section class="hours-worker-item ${expanded?'is-open':''}">
+     <button type="button" class="hours-worker-toggle" data-action="hours-worker" data-worker="${esc(person.key)}" aria-expanded="${expanded}">
+      <span class="hours-worker-identity"><strong>${esc(person.name)}</strong><small>${person.days} ${person.days===1?'werkdag':'werkdagen'} · ${person.jobs.length} ${person.jobs.length===1?'werf':'werven'}</small></span>
+      <span class="hours-worker-number"><b>${hoursFmt(person.total)} <small>uur</small></b><span aria-hidden="true">${expanded?'⌃':'⌄'}</span></span>
+     </button>
+     ${expanded?`<div class="hours-worker-details">
+      <div class="hours-worker-details-title">Gewerkt in ${esc(monthLabel)} · Interne arbeidskost: ${fmt(person.internalCostTotal)} (geregistreerde tarieven)</div>
+      ${person.jobs.map(job=>`<div class="hours-worker-job">
+       <div class="hours-worker-job-head"><div class="hours-worker-job-name"><strong>${esc(job.title)}</strong>${job.address?`<small>${esc(job.address)}</small>`:''}</div>
+        <div class="hours-worker-job-actions"><b>${hoursFmt(job.total)} u</b><small class="hours-worker-job-cost">${fmt(job.internalCostTotal)} intern</small>${job.id?`<button class="ghost tiny" data-action="hours-open-job" data-id="${esc(job.id)}">Open werf</button>`:''}</div>
+       </div>
+       <div class="hours-worker-dates">${job.entries.map(entry=>`<div class="hours-worker-date">
+         <div><span>${niceDate(entry.date)}</span>${entry.note?`<small>${esc(entry.note)}</small>`:''}</div>
+         <div class="hours-worker-date-actions"><b>${hoursFmt(entry.qty)} u</b>${entry.id?`<button class="ghost tiny" data-action="edit-entry" data-id="${esc(entry.id)}">Wijzig</button>`:''}</div>
+        </div>`).join('')}</div>
+      </div>`).join('')}
+     </div>`:''}
+    </section>`;
+   }).join(''):'<div class="hours-month-empty"><strong>Nog geen gepresteerde uren</strong><p class="small muted">Voor deze maand zijn er nog geen uren geregistreerd. Kies een andere maand of gebruik Dag afsluiten.</p></div>'}
+  </div>
+  <p class="small muted hours-month-foot">De vermelde interne arbeidskosten gebruiken de kostprijs die bij elke urenregel is opgeslagen. Tariefwijzigingen gelden niet met terugwerkende kracht. Uren uit Dag afsluiten komen niet automatisch op een factuur.</p>
+ </section>`;
+}
+
 function monday(date){const d=new Date(date+'T12:00:00');d.setDate(d.getDate()-(d.getDay()+6)%7);return dateString(d)}
 function calendar(){const start=monday(cursor);const days=dateRows(start,7);const controls=`<div class="calendar-controls"><div class="toolbar"><button class="secondary tiny" data-action="cal-prev">←</button><button class="ghost tiny" data-action="cal-today">Vandaag</button><button class="secondary tiny" data-action="cal-next">→</button><strong>${view==='week'?niceDate(start)+' – '+niceDate(days[6]):new Date(cursor+'T12:00:00').toLocaleDateString('nl-BE',{month:'long',year:'numeric'})}</strong></div><div class="toolbar"><button class="${view==='week'?'primary':'secondary'} tiny" data-action="cal-week">Week</button><button class="${view==='month'?'primary':'secondary'} tiny" data-action="cal-month">Maand</button><button class="primary tiny" data-action="quick">+ Afspraak</button></div></div>`;
 let body='';if(view==='week'){body=`<div class="calendar"><div class="cal-head">Uur</div>${days.map(d=>`<div class="cal-head">${weekdays[new Date(d+'T12:00:00').getDay()]}<br>${niceDate(d)}</div>`).join('')}${Array.from({length:15},(_,h)=>{const hour=h+6;return `<div class="cal-time">${String(hour).padStart(2,'0')}:00</div>${days.map(d=>`<div class="cal-cell ${d===today()?'today':''}" data-action="calendar-cell" data-date="${d}" data-time="${String(hour).padStart(2,'0')}:00">${itemEvents(d).filter(e=>e.kind==='deadline'?(hour===6):(Number((e.start||'06').slice(0,2))===hour)).map(eventChip).join('')}</div>`).join('')}`}).join('')}</div>`}else{const first=new Date(cursor+'T12:00:00');first.setDate(1);const gridStart=monday(dateString(first));body=`<div class="month-grid">${['ma','di','wo','do','vr','za','zo'].map(d=>`<div class="cal-head">${d}</div>`).join('')}${Array.from({length:42},(_,i)=>{const d=nextDate(gridStart,i);return `<div class="day-cell ${d.slice(0,7)===cursor.slice(0,7)?'':'outside'} ${d===today()?'today':''}" data-action="calendar-cell" data-date="${d}"><div class="day-number">${Number(d.slice(8))}</div>${itemEvents(d).map(eventChip).join('')}</div>`}).join('')}</div>`}return card(`${controls}${body}<p class="small muted">Klik op een leeg tijdvak of dag om een afspraak te maken. Taken met deadlines verschijnen in oranje. Weekweergave toont 06:00–21:00.</p>`)}
@@ -182,7 +307,7 @@ function clientCategory(c){return c.type==='company'?'Zakelijk':'Particulier'}
 function customerAddress(c){return [c.street&&[c.street,c.houseNumber,c.boxNumber?('bus '+c.boxNumber):''].filter(Boolean).join(' '),clientRegion(c),c.country].filter(Boolean).join(', ')||c.address||'—'}
 function clientWidget(title,contents){return `<section class="client-info-box"><small>${title}</small><div>${contents||'—'}</div></section>`}
 function clients(){const sorted=[...state.clients].sort((a,b)=>a.name.localeCompare(b.name,'nl'));const current=state.clients.find(c=>c.id===selectedClientId);const filtered=sorted.filter(c=>(clientTypeFilter==='all'||(clientTypeFilter==='company'?(c.type==='company'||(!c.type&&!!c.vat)):(c.type==='private'||(!c.type&&!c.vat))))&&[c.name,c.email,c.phone,c.vat,c.city,c.address].join(' ').toLowerCase().includes(clientSearch.toLowerCase()));return `<div class="client-layout"><section class="card client-side"><div class="client-side-head"><div class="section-head"><h2>Klanten <span class="small muted">(${state.clients.length})</span></h2><button class="primary tiny" data-action="client">+ Nieuw</button></div><input id="clientSearch" class="client-search" placeholder="Zoek op naam, btw of e-mail…" value="${esc(clientSearch)}" autocomplete="off"><div class="toolbar" style="margin-top:9px"><button class="secondary tiny" data-action="client-filter" data-filter="all">Alle klanten</button><button class="secondary tiny" data-action="client-filter" data-filter="company">Zakelijk</button><button class="secondary tiny" data-action="client-filter" data-filter="private">Particulier</button></div></div><div class="client-list">${filtered.map(c=>`<button class="client-item ${c.id===selectedClientId?'selected':''}" data-action="open-client" data-id="${esc(c.id)}"><span class="client-avatar">${esc(c.name.trim().slice(0,1).toUpperCase())}</span><span style="min-width:0"><strong>${esc(c.name)}</strong><small>${esc(clientCategory(c))} · ${esc(c.city||c.email||'Geen plaats')}</small></span></button>`).join('')||'<div class="client-empty">Geen klanten gevonden.</div>'}</div></section><section class="card client-main">${current?clientDetail(current):`<div class="client-empty"><h2>Kies een klant</h2><p>Selecteer links een klant om de gegevens, werven, afspraken en facturen te bekijken.</p><button class="primary" data-action="client">+ Eerste klant toevoegen</button></div>`}</section></div>`}
-function clientDetail(c){let jobs=state.jobs.filter(x=>x.clientId===c.id),events=state.events.filter(x=>x.clientId===c.id),quotes=state.quotes.filter(x=>x.clientId===c.id),invoices=state.invoices.filter(x=>x.clientId===c.id);return `<div class="client-top"><div><div class="eyebrow">KLANTFICHE · ${esc(clientCategory(c))}</div><h2 style="font-size:25px;margin:6px 0">${esc(c.name)}</h2><div class="small muted">${esc(c.contactPerson||c.email||customerAddress(c))}</div></div><div class="client-actions"><button class="primary tiny" data-action="edit-client" data-id="${esc(c.id)}">Bewerken</button><button class="secondary tiny" data-action="client-to-job" data-id="${esc(c.id)}">+ Werf</button></div></div><div class="client-tabs">${[['details','Gegevens'],['jobs','Werven ('+jobs.length+')'],['agenda','Agenda ('+events.length+')'],['finance','Offertes & facturen'],['notes','Notities']].map(([key,l])=>`<button class="secondary tiny ${clientTab===key?'current':''}" data-action="client-tab" data-tab="${key}">${l}</button>`).join('')}</div>${clientTab==='details'?`<div class="client-contact-grid">${clientWidget('E-mail',c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:'—')}${clientWidget('Telefoon',c.phone?`<a href="tel:${esc(c.phone.replace(/[^+0-9]/g,''))}">${esc(c.phone)}</a>`:'—')}${clientWidget('Factuuradres',esc(customerAddress(c)))}${clientWidget('Btw-nummer',esc(c.vat||'Niet van toepassing'))}${clientWidget('Contactpersoon',esc(c.contactPerson||'—'))}${clientWidget('Betalingstermijn',esc(c.paymentDays!==undefined&&c.paymentDays!==''?c.paymentDays+' dagen':'Niet ingesteld'))}${clientWidget('Facturatie-e-mail',esc(c.invoiceEmail||c.email||'—'))}${clientWidget('Ondernemingsvorm',esc(clientCategory(c)))}</div><h3 class="client-section-title">Overzicht</h3><div class="grid three">${card(`<div class="metric"><span class="small">Werven</span><b>${jobs.length}</b></div>`)}${card(`<div class="metric"><span class="small">Afspraken</span><b>${events.length}</b></div>`)}${card(`<div class="metric"><span class="small">Factuurconcepten</span><b>${invoices.length}</b></div>`)}</div>`:clientTab==='jobs'?`<div class="section-head"><h3>Werven van deze klant</h3><button class="primary tiny" data-action="client-to-job" data-id="${esc(c.id)}">+ Nieuwe werf</button></div>${jobs.length?jobs.map(j=>`<div class="list-row"><div><strong>${esc(j.title)}</strong><div class="small muted">${esc(j.status||'Gepland')} · ${esc(j.address||'Geen werfadres')}</div></div><button class="secondary tiny" data-action="client-open-job" data-id="${esc(j.id)}">Open →</button></div>`).join(''):'<p class="muted">Er zijn nog geen werven gekoppeld.</p>'}`:clientTab==='agenda'?`<div class="section-head"><h3>Afspraken</h3><button class="primary tiny" data-action="client-to-event" data-id="${esc(c.id)}">+ Afspraak</button></div>${events.length?events.sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`<div class="list-row"><div><strong>${esc(e.title)}</strong><div class="small muted">${niceDate(e.date)} · ${esc(e.start||'')}</div></div><button class="secondary tiny" data-action="open-event" data-id="${esc(e.id)}">Open →</button></div>`).join(''):'<p class="muted">Geen afspraken gekoppeld.</p>'}`:clientTab==='finance'?`<h3>Offertes</h3>${quotes.length?quotes.map(q=>`<div class="list-row"><span>${esc(q.number)} · ${esc(q.title)}</span><strong>${fmt(quoteTotal(q))}</strong></div>`).join(''):'<p class="muted">Geen offertes.</p>'}<h3 style="margin-top:22px">Factuurconcepten</h3>${invoices.length?invoices.map(i=>`<div class="list-row"><span>${esc(i.number)} · ${esc(i.status)}</span><strong>${fmt(i.total)}</strong></div>`).join(''):'<p class="muted">Geen factuurconcepten.</p>'}<p class="small muted">Definitieve verkoopfacturen en Peppol worden in Dexxter beheerd; geen automatische synchronisatie.</p>`:`<h3>Interne klantnotities</h3><p class="small muted">Deze notities zijn alleen voor intern gebruik.</p><textarea id="clientNotes" rows="8" placeholder="Toegang via poort, voorkeuren, afspraken…">${esc(c.notes||'')}</textarea><button class="primary" style="margin-top:12px" data-action="save-client-notes" data-id="${esc(c.id)}">Notities opslaan</button>`}<div class="toolbar" style="margin-top:24px;padding-top:14px;border-top:1px solid var(--border)"><button class="secondary tiny" data-action="portal-link" data-id="${esc(c.id)}">Klantenportaal</button><button class="danger tiny" data-action="delete" data-type="clients" data-id="${esc(c.id)}">Klant verwijderen</button></div>`}
+function clientDetail(c){let jobs=state.jobs.filter(x=>x.clientId===c.id),events=state.events.filter(x=>x.clientId===c.id),quotes=state.quotes.filter(x=>x.clientId===c.id),invoices=state.invoices.filter(x=>x.clientId===c.id);return `<div class="client-top"><div><div class="eyebrow">KLANTFICHE · ${esc(clientCategory(c))}</div><h2 style="font-size:25px;margin:6px 0">${esc(c.name)}</h2><div class="small muted">${esc(c.contactPerson||c.email||customerAddress(c))}</div></div><div class="client-actions"><button class="primary tiny" data-action="edit-client" data-id="${esc(c.id)}">Bewerken</button><button class="secondary tiny" data-action="client-to-job" data-id="${esc(c.id)}">+ Werf</button></div></div><div class="client-tabs">${[['details','Gegevens'],['jobs','Werven ('+jobs.length+')'],['agenda','Agenda ('+events.length+')'],['finance','Offertes & facturen'],['notes','Notities']].map(([key,l])=>`<button class="secondary tiny ${clientTab===key?'current':''}" data-action="client-tab" data-tab="${key}">${l}</button>`).join('')}</div>${clientTab==='details'?`<div class="client-contact-grid">${clientWidget('E-mail',c.email?`<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`:'—')}${clientWidget('Telefoon',c.phone?`<a href="tel:${esc(c.phone.replace(/[^+0-9]/g,''))}">${esc(c.phone)}</a>`:'—')}${clientWidget('Factuuradres',esc(customerAddress(c)))}${clientWidget('Btw-nummer',esc(c.vat||'Niet van toepassing'))}${clientWidget('Contactpersoon',esc(c.contactPerson||'—'))}${clientWidget('Betalingstermijn',esc(c.paymentDays!==undefined&&c.paymentDays!==''?c.paymentDays+' dagen':'Niet ingesteld'))}${clientWidget('Facturatie-e-mail',esc(c.invoiceEmail||c.email||'—'))}${clientWidget('Ondernemingsvorm',esc(clientCategory(c)))}</div><h3 class="client-section-title">Overzicht</h3><div class="grid three">${card(`<div class="metric"><span class="small">Werven</span><b>${jobs.length}</b></div>`)}${card(`<div class="metric"><span class="small">Afspraken</span><b>${events.length}</b></div>`)}${card(`<div class="metric"><span class="small">Factuurconcepten</span><b>${invoices.length}</b></div>`)}</div>`:clientTab==='jobs'?`<div class="section-head"><h3>Werven van deze klant</h3><button class="primary tiny" data-action="client-to-job" data-id="${esc(c.id)}">+ Nieuwe werf</button></div>${jobs.length?jobs.map(j=>`<div class="list-row"><div><strong>${esc(j.title)}</strong><div class="small muted">${esc(j.status||'Gepland')} · ${esc(j.address||'Geen werfadres')}</div></div><button class="secondary tiny" data-action="client-open-job" data-id="${esc(j.id)}">Open →</button></div>`).join(''):'<p class="muted">Er zijn nog geen werven gekoppeld.</p>'}`:clientTab==='agenda'?`<div class="section-head"><h3>Afspraken</h3><button class="primary tiny" data-action="client-to-event" data-id="${esc(c.id)}">+ Afspraak</button></div>${events.length?events.sort((a,b)=>b.date.localeCompare(a.date)).map(e=>`<div class="list-row"><div><strong>${esc(e.title)}</strong><div class="small muted">${niceDate(e.date)} · ${esc(e.start||'')}</div></div><button class="secondary tiny" data-action="open-event" data-id="${esc(e.id)}">Open →</button></div>`).join(''):'<p class="muted">Geen afspraken gekoppeld.</p>'}`:clientTab==='finance'?`<h3>Offertes</h3>${quotes.length?quotes.map(q=>`<div class="list-row quote-client-row"><span>${esc(q.number)} · ${esc(q.title)}</span><div class="toolbar"><strong>${fmt(quoteTotal(q))}</strong>${quoteEditButton(q)}</div></div>`).join(''):'<p class="muted">Geen offertes.</p>'}<h3 style="margin-top:22px">Factuurconcepten</h3>${invoices.length?invoices.map(i=>`<div class="list-row"><span>${esc(i.number)} · ${esc(i.status)}</span><strong>${fmt(i.total)}</strong></div>`).join(''):'<p class="muted">Geen factuurconcepten.</p>'}<p class="small muted">Definitieve verkoopfacturen en Peppol worden in Dexxter beheerd; geen automatische synchronisatie.</p>`:`<h3>Interne klantnotities</h3><p class="small muted">Deze notities zijn alleen voor intern gebruik.</p><textarea id="clientNotes" rows="8" placeholder="Toegang via poort, voorkeuren, afspraken…">${esc(c.notes||'')}</textarea><button class="primary" style="margin-top:12px" data-action="save-client-notes" data-id="${esc(c.id)}">Notities opslaan</button>`}<div class="toolbar" style="margin-top:24px;padding-top:14px;border-top:1px solid var(--border)"><button class="secondary tiny" data-action="portal-link" data-id="${esc(c.id)}">Klantenportaal</button><button class="danger tiny" data-action="delete" data-type="clients" data-id="${esc(c.id)}">Klant verwijderen</button></div>`}
 
 let selectedJobId=null,jobTab='overview',jobSearch='',jobFilter='all';
 let selectedSectionId=null;
@@ -196,10 +321,54 @@ const baseMaterialPacks=[
 ];
 function materialPacks(){return [...baseMaterialPacks,...(state.settings?.materialPacks||[])]}
 function jobParts(j){return Array.isArray(j.parts)?j.parts:[]}
+function prepTotals(job){
+ const lists=[...(job?[job.packing||[]]:[]),...(job?.parts||[]).map(part=>part.packing||[])];
+ const rows=lists.flat();return {total:rows.length,done:rows.filter(x=>x.done).length};
+}
+
+function prepRows(items, jobId, source, partId='', eventId='', place='prep'){
+ return items.map(item=>`<div class="packing-row prep-item-row"><label class="packing-check"><input type="checkbox" data-action="prep-toggle" data-id="${esc(jobId)}" data-source="${esc(source)}" data-part="${esc(partId)}" data-item="${esc(item.id)}" data-event="${esc(eventId)}" data-place="${esc(place)}" ${item.done?'checked':''}><span class="${item.done?'strike':''}">${esc(item.title)}</span></label></div>`).join('');
+}
+
+function jobPackingUi(job,eventId='',place='prep'){
+ if(!job)return '';
+ const counts=prepTotals(job);
+ const parts=(job.parts||[]).filter(p=>(p.packing||[]).length);
+ const data=`data-id="${esc(job.id)}" data-event="${esc(eventId)}" data-place="${esc(place)}"`;
+ const general=(job.packing||[]).length?`<div class="prep-group"><h4>Algemeen voor deze werf</h4>${prepRows(job.packing,job.id,'job','',eventId,place)}</div>`:'';
+ const partGroups=parts.map(part=>`<div class="prep-group"><h4>${esc(part.name)} <small>(${(part.packing||[]).filter(x=>x.done).length}/${(part.packing||[]).length})</small></h4>${prepRows(part.packing,job.id,'part',part.id,eventId,place)}</div>`).join('');
+ const packOptions=materialPacks().map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+ return `<section class="prep-panel"><div class="section-head"><div><h3>🎒 Meenemen naar de werf</h3><p class="small muted">Vaste uitrusting en materialen per werfdeel</p></div><span class="pill ${counts.total&&counts.done===counts.total?'':'amber'}">${counts.done}/${counts.total} klaar</span></div>
+  ${counts.total?`<div class="progress" aria-label="Klaar om te vertrekken"><span style="width:${Math.round(100*counts.done/counts.total)}%"></span></div>${counts.done===counts.total?'<p class="prep-ready">✓ Alles afgevinkt voor vertrek</p>':''}`:'<p class="small muted">Er staat nog niets op de werflijst. Voeg hieronder een standaardpakket of materiaal toe.</p>'}
+  <div class="prep-groups">${general}${partGroups}</div>
+  <div class="prep-editor"><label>Extra materiaal voor deze werf<input id="prepNewItem" maxlength="120" placeholder="Bijv. 2 kruiwagens of 12 zakken potgrond"></label><button class="secondary" data-action="prep-add" ${data}>+ Toevoegen</button></div>
+  <div class="prep-editor"><label>Standaard materiaalpakket<select id="prepPackSelect"><option value="">Kies een pakket…</option>${packOptions}</select></label><button class="secondary" data-action="prep-add-pack" ${data}>+ Pakket</button></div>
+  <div class="toolbar prep-bottom-actions"><button class="ghost tiny" data-action="prep-copy" ${data}>Lijst kopiëren</button>${counts.total?`<button class="ghost tiny" data-action="prep-reset" ${data}>Nieuwe laadronde</button>`:''}</div>
+  <p class="small muted">De werflijst blijft bewaard voor volgende afspraken. Kies ‘Nieuwe laadronde’ om alles opnieuw uit te vinken. Afvinken registreert geen materiaalverbruik of factuurkosten.</p></section>`;
+}
+
+function openJobPrep(jobId,eventId=''){
+ const job=state.jobs.find(j=>j.id===jobId);
+ if(!job)return notice('Werf niet gevonden.',true);
+ const event=eventId?state.events.find(e=>e.id===eventId&&e.jobId===jobId):null;
+ const date=event?.date||today();
+ const eventPacking=(event?.packing||[]),ready=eventPacking.filter(x=>x.done).length;
+ openModal('Vertrek naar de werf',`<div class="prep-workflow">
+  <div class="detail-meta"><strong>${esc(job.title)}</strong><span>${esc(clientName(job.clientId))}</span><span>${esc(job.address||event?.location||'Adres niet ingevuld')}</span>${event?`<span>📅 ${niceDate(event.date)}${event.start?' · '+esc(event.start):''} — ${esc(event.title)}</span>`:''}</div>
+  <div class="prep-shortcuts"><button class="primary" data-action="prep-open-job" data-id="${esc(job.id)}">Open werf</button><button class="secondary" data-action="prep-work-entry" data-id="${esc(job.id)}">+ Werkbon</button><button class="secondary" data-action="prep-day-close" data-id="${esc(job.id)}" data-date="${esc(date)}">Dag afsluiten</button></div>
+  ${jobPackingUi(job,event?.id||'','prep')}
+  ${event&&eventPacking.length?`<section class="prep-panel"><div class="section-head"><h3>Extra voor deze afspraak</h3><span class="pill">${ready}/${eventPacking.length} klaar</span></div>${eventPacking.map(x=>`<div class="packing-row"><label class="packing-check"><input type="checkbox" data-action="toggle-packing" data-id="${esc(event.id)}" data-item="${esc(x.id)}" data-return="prep" ${x.done?'checked':''}><span class="${x.done?'strike':''}">${esc(x.title)}</span></label></div>`).join('')}</section>`:''}
+  ${event?`<button class="secondary wide" data-action="open-event" data-id="${esc(event.id)}">Bekijk afspraak en extra materialen</button>`:''}
+  </div>`);
+}
+function refreshPrepView(btn){
+ const jobId=btn.dataset.id,eventId=btn.dataset.event||'',place=btn.dataset.place||'prep';
+ if(place==='event'&&eventId)openEventDetail(eventId);else openJobPrep(jobId,eventId);
+}
 function partProgress(part){const list=part.packing||[];const done=list.filter(x=>x.done).length;return {total:list.length,done,pct:list.length?Math.round(done/list.length*100):0}}
 function partUi(j){const parts=jobParts(j), selected=parts.find(p=>p.id===selectedSectionId);
- const summary=parts.reduce((x,p)=>{const a=partProgress(p);x.total+=a.total;x.done+=a.done;return x},{total:0,done:0});
- return `<div class="section-head"><div><h3>Werfdelen & meeneemlijsten</h3><p class="small muted">Maak aparte onderdelen voor bestrating, aanplant, beregening … en vink materiaal af wanneer het is ingeladen.</p></div><div class="toolbar"><button class="secondary tiny" data-action="manage-packs">Pakketten beheren</button><button class="primary tiny" data-action="add-part" data-id="${esc(j.id)}">+ Werfdeel</button></div></div>
+ const summary=prepTotals(j);
+ return `<div class="section-head"><div><h3>Werfdelen & meeneemlijsten</h3><p class="small muted">Maak aparte onderdelen voor bestrating, aanplant, beregening … en vink materiaal af wanneer het is ingeladen.</p></div><div class="toolbar"><button class="secondary tiny" data-action="manage-packs">Pakketten beheren</button><button class="secondary tiny" data-action="job-prep" data-id="${esc(j.id)}">🎒 Volledige laadlijst</button><button class="primary tiny" data-action="add-part" data-id="${esc(j.id)}">+ Werfdeel</button></div></div>
  <div class="prep-overview"><strong>${parts.length} werfdelen</strong><span>${summary.done}/${summary.total} materialen meegenomen</span><div class="progress"><span style="width:${summary.total?100*summary.done/summary.total:0}%"></span></div></div>
  ${parts.length?parts.map(p=>{const c=partProgress(p);return `<div class="part-card"><button class="part-heading" data-action="open-part" data-id="${esc(j.id)}" data-item="${esc(p.id)}" aria-expanded="${selected?.id===p.id}"><span><strong>${esc(p.name)}</strong><small>${esc(p.status||'Nog te starten')} · ${c.done}/${c.total} meegenomen</small></span><span>${selected?.id===p.id?'▾':'▸'}</span></button><div class="progress"><span style="width:${c.pct}%"></span></div>${selected?.id===p.id?partDetail(j,p):''}</div>`}).join(''):'<div class="empty">Nog geen werfdelen. Voeg bijvoorbeeld ‘Bestrating’ of ‘Aanplant’ toe.</div>'}`;
 }
@@ -230,14 +399,14 @@ function workRows(rows){
 function jobFinance(j){const rows=state.entries.filter(e=>e.jobId===j.id);const revenue=rows.reduce((n,e)=>n+entryTotal(e),0);const costs=rows.reduce((n,e)=>n+entryCost(e),0);return {rows,revenue,costs,contribution:revenue-costs,open:rows.filter(e=>!e.invoiced).reduce((n,e)=>n+entryTotal(e),0)};}
 function jobStatusPill(j){return `<span class="pill ${j.status==='Afgerond'?'':j.status==='Bezig'?'amber':''}">${esc(j.status||'Gepland')}</span>`}
 function jobs(){const list=state.jobs.filter(j=>(jobFilter==='all'||(j.status||'Gepland')===jobFilter)&&[j.title,clientName(j.clientId),j.address,j.reference].join(' ').toLowerCase().includes(jobSearch.toLowerCase()));const current=state.jobs.find(j=>j.id===selectedJobId);return `<div class="section-head"><div><h2>Wervenbeheer</h2><p class="small muted">Selecteer een werf en open daarna de onderdelen, werkbonnen en planning.</p></div><button class="primary" data-action="job">+ Nieuwe werf</button></div><div class="job-layout"><div class="card job-list"><label>Zoek een werf<input id="jobSearch" value="${esc(jobSearch)}" placeholder="Werf, klant, adres…" autocomplete="off"></label><div class="job-filter-row">${[['all','Alle'],['Gepland','Gepland'],['Bezig','Bezig'],['Afgerond','Afgerond']].map(([key,title])=>`<button class="${jobFilter===key?'primary':'secondary'} tiny" data-action="job-filter" data-filter="${key}">${title}</button>`).join('')}</div>${list.length?list.map(j=>{const f=jobFinance(j);return `<button class="job-item ${selectedJobId===j.id?'selected':''}" data-action="open-job" data-id="${esc(j.id)}"><strong>${esc(j.title)}</strong><span>${esc(clientName(j.clientId))} · ${esc(j.category||'Algemene werken')}</span><span>${jobStatusPill(j)} <small>${fmt(f.revenue)} geregistreerd</small></span></button>`}).join(''):'<p class="muted small">Geen werven gevonden.</p>'}</div><div class="job-main">${current?jobDetail(current):`<section class="card job-empty"><h2>Selecteer een werf</h2><p class="muted">Klik links op een werf om de gegevens, planning, werkbonnen en financiën te bekijken.</p><button class="primary" data-action="job">+ Nieuwe werf</button></section>`}</div></div>`}
-function jobDetail(j){const f=jobFinance(j),events=state.events.filter(e=>e.jobId===j.id).sort((a,b)=>a.date.localeCompare(b.date)),tasks=state.tasks.filter(t=>t.jobId===j.id),quotes=state.quotes.filter(q=>q.sourceJobId===j.id||q.id===j.sourceQuoteId),invoices=state.invoices.filter(i=>i.entryIds?.some(id=>f.rows.some(e=>e.id===id))),days=[...new Set(f.rows.map(e=>e.date))].length;const tabs=[['overview','Overzicht'],['parts','Werfdelen & materiaal'],['planning','Planning'],['work','Werkbonnen'],['tasks','Deadlines'],['finance','Financiën'],['notes','Notities']];let content='';if(jobTab==='overview')content=`<div class="grid three">${card(`<div class="metric"><span class="small">Geregistreerde opbrengst</span><b>${fmt(f.revenue)}</b></div>`)}${card(`<div class="metric"><span class="small">Projectbijdrage</span><b>${fmt(f.contribution)}</b></div>`)}${card(`<div class="metric"><span class="small">Nog te factureren</span><b>${fmt(f.open)}</b></div>`)}</div><div class="job-info-grid"><div><h3>Werfgegevens</h3><p><strong>Klant:</strong> ${esc(clientName(j.clientId))}</p><p><strong>Adres:</strong> ${esc(j.address||'Niet ingevuld')}</p><p><strong>Soort werk:</strong> ${esc(j.category||'Niet ingesteld')}</p><p><strong>Start:</strong> ${niceDate(j.startDate)}</p><p><strong>Voorziene einddatum:</strong> ${niceDate(j.endDate)}</p><p><strong>Verantwoordelijke:</strong> ${esc(j.owner||'Niet ingesteld')}</p><p><strong>Referentie:</strong> ${esc(j.reference||'—')}</p></div><div><h3>Stand van zaken</h3><p><strong>${events.length}</strong> afspraken · <strong>${tasks.filter(t=>!t.done).length}</strong> open deadlines · <strong>${days}</strong> geregistreerde werkdagen · <strong>${jobParts(j).length}</strong> werfdelen</p><p><strong>Voorzien budget:</strong> ${fmt(j.budget)}</p><p><strong>Interne directe kosten:</strong> ${fmt(f.costs)}</p><p class="small muted">Bijdrage is exclusief algemene kosten, belastingen en afschrijvingen.</p></div></div>`;
+function jobDetail(j){const f=jobFinance(j),events=state.events.filter(e=>e.jobId===j.id).sort((a,b)=>a.date.localeCompare(b.date)),tasks=state.tasks.filter(t=>t.jobId===j.id),quotes=state.quotes.filter(q=>q.sourceJobId===j.id||q.id===j.sourceQuoteId),invoices=state.invoices.filter(i=>i.entryIds?.some(id=>f.rows.some(e=>e.id===id))),days=[...new Set(f.rows.map(e=>e.date))].length;const tabs=[['overview','Overzicht'],['parts','Werfdelen & materiaal'],['planning','Planning'],['work','Werkbonnen'],['tasks','Deadlines'],['finance','Financiën'],['notes','Notities']];let content='';if(jobTab==='overview')content=`<div class="grid three">${card(`<div class="metric"><span class="small">Geregistreerde opbrengst</span><b>${fmt(f.revenue)}</b></div>`)}${card(`<div class="metric"><span class="small">Projectbijdrage</span><b>${fmt(f.contribution)}</b></div>`)}${card(`<div class="metric"><span class="small">Nog te factureren</span><b>${fmt(f.open)}</b></div>`)}</div><div class="job-info-grid"><div><h3>Werfgegevens</h3><p><strong>Klant:</strong> ${esc(clientName(j.clientId))}</p><p><strong>Adres:</strong> ${esc(j.address||'Niet ingevuld')}</p><p><strong>Soort werk:</strong> ${esc(j.category||'Niet ingesteld')}</p><p><strong>Start:</strong> ${niceDate(j.startDate)}</p><p><strong>Voorziene einddatum:</strong> ${niceDate(j.endDate)}</p><p><strong>Verantwoordelijke:</strong> ${esc(j.owner||'Niet ingesteld')}</p><p><strong>Referentie:</strong> ${esc(j.reference||'—')}</p></div><div><h3>Stand van zaken</h3><p><strong>${events.length}</strong> afspraken · <strong>${tasks.filter(t=>!t.done).length}</strong> open deadlines · <strong>${days}</strong> geregistreerde werkdagen · <strong>${jobParts(j).length}</strong> werfdelen · <strong>${prepTotals(j).done}/${prepTotals(j).total}</strong> materialen ingeladen</p><p><strong>Voorzien budget:</strong> ${fmt(j.budget)}</p><p><strong>Interne directe kosten:</strong> ${fmt(f.costs)}</p><p class="small muted">Bijdrage is exclusief algemene kosten, belastingen en afschrijvingen.</p></div></div>`;
 else if(jobTab==='parts')content=partUi(j);
 else if(jobTab==='planning')content=`<div class="section-head"><h3>Planning en afspraken</h3><button class="primary tiny" data-action="job-event" data-id="${esc(j.id)}">+ Afspraak</button></div>${events.length?events.map(e=>`<div class="list-row"><div><strong>${esc(e.title)}</strong><span class="small muted">${niceDate(e.date)} ${esc(e.start||'')} · ${esc(e.location||j.address||'')}</span></div><button class="secondary tiny" data-action="open-event" data-id="${esc(e.id)}">Open →</button></div>`).join(''):'<p class="muted">Nog geen afspraken voor deze werf.</p>'}`;
 else if(jobTab==='work')content=`<div class="section-head"><div><h3>Werkbonnen voor deze werf</h3><p class="small muted">Elke dag apart. Registreer uren, materialen en planten; koppel ze eventueel aan een werfdeel.</p></div><button class="primary tiny" data-action="entry" data-id="${esc(j.id)}">+ Werkbonregel</button></div>${workRows(f.rows)}${financeSummary(f.revenue,f.costs)}`;
 else if(jobTab==='tasks')content=`<div class="section-head"><h3>Deadlines en fases</h3><button class="primary tiny" data-action="job-task" data-id="${esc(j.id)}">+ Deadline</button></div>${tasks.length?tasks.map(t=>`<div class="list-row"><div><strong>${esc(t.title)}</strong><span class="small muted">${niceDate(t.date)} · ${taskProgress(t).done}/${taskProgress(t).total} fases · ${t.done?'Afgewerkt':'Open'}</span><div class="progress" style="width:220px;margin-top:6px"><span style="width:${taskProgress(t).pct}%"></span></div></div><button class="secondary tiny" data-action="open-task" data-id="${esc(t.id)}">Open →</button></div>`).join(''):'<p class="muted">Geen deadlines aan deze werf gekoppeld.</p>'}`;
 else if(jobTab==='finance')content=`<div class="grid two">${card(`<h3>Opbrengst en werkelijke directe kosten</h3><p>Te factureren omzet (alleen zichtbare regels): <strong>${fmt(f.revenue)}</strong></p><p>Alle interne kosten, ook niet-factureerbare artikelen: <strong>${fmt(f.costs)}</strong></p><p>Projectbijdrage vóór algemene kosten: <strong>${fmt(f.contribution)}</strong> · ${f.revenue?marginPct(f.revenue,f.costs)+'% directe marge':'geen opbrengst'}</p><p>Factureerbare regels nog niet in concept: <strong>${fmt(f.open)}</strong></p>`)}${card(`<h3>Budgetbewaking</h3><p>Voorzien budget: <strong>${fmt(j.budget)}</strong></p><p>Verschil budget − omzet: <strong>${fmt(Number(j.budget||0)-f.revenue)}</strong></p><p class="small muted">Een budget is geen factuur. Factuurconcepten worden apart in Dexxter verwerkt.</p>`)}</div><h3 style="margin-top:20px">Documenten</h3><p>${quotes.length} gekoppelde offertes · ${invoices.length} factuurconcepten</p><button class="secondary tiny" data-page="invoices">Naar facturatie →</button>`;
 else content=`<h3>Interne werfnotities</h3><p class="small muted">Toegang, veiligheid, afspraken met de klant, bijzonderheden of instructies. Niet zichtbaar in het klantenportaal.</p><textarea id="jobNotes" rows="9" placeholder="Bijvoorbeeld: toegang via zijpoort, afvoer achteraan…">${esc(j.notes||'')}</textarea><button class="primary" style="margin-top:10px" data-action="save-job-notes" data-id="${esc(j.id)}">Notities opslaan</button>`;
-return `<div class="card"><div class="section-head"><div><div class="eyebrow">WERFDOSSIER</div><h2 style="margin:5px 0">${esc(j.title)}</h2><p class="small muted">${esc(clientName(j.clientId))} · ${esc(j.address||'Geen adres')}</p></div><div class="toolbar">${jobStatusPill(j)}<button class="secondary tiny" data-action="edit-job" data-id="${esc(j.id)}">Bewerken</button><button class="ghost tiny" data-action="open-job-client" data-id="${esc(j.clientId)}">Klant →</button></div></div><div class="job-tabs">${tabs.map(([key,title])=>`<button class="${jobTab===key?'current':''}" data-action="job-tab" data-tab="${key}">${title}</button>`).join('')}</div>${content}<div class="toolbar" style="margin-top:25px;padding-top:12px;border-top:1px solid var(--border)"><button class="danger tiny" data-action="delete" data-type="jobs" data-id="${esc(j.id)}">Werf verwijderen</button></div></div>`}
+return `<div class="card"><div class="section-head"><div><div class="eyebrow">WERFDOSSIER</div><h2 style="margin:5px 0">${esc(j.title)}</h2><p class="small muted">${esc(clientName(j.clientId))} · ${esc(j.address||'Geen adres')}</p></div><div class="toolbar">${jobStatusPill(j)}<button class="primary tiny" data-action="job-prep" data-id="${esc(j.id)}">🎒 Meenemen</button><button class="secondary tiny" data-action="prep-day-close" data-id="${esc(j.id)}">Dag afsluiten</button><button class="secondary tiny" data-action="edit-job" data-id="${esc(j.id)}">Bewerken</button><button class="ghost tiny" data-action="open-job-client" data-id="${esc(j.clientId)}">Klant →</button></div></div><div class="job-tabs">${tabs.map(([key,title])=>`<button class="${jobTab===key?'current':''}" data-action="job-tab" data-tab="${key}">${title}</button>`).join('')}</div>${content}<div class="toolbar" style="margin-top:25px;padding-top:12px;border-top:1px solid var(--border)"><button class="danger tiny" data-action="delete" data-type="jobs" data-id="${esc(j.id)}">Werf verwijderen</button></div></div>`}
 
 function articles(){return card(`<div class="section-head"><div><h2>Vaste artikelen en prijzen</h2><p class="small muted">Bewaar materialen, planten en diensten. Deze blijven in je catalogus staan wanneer je ze op een werkbon gebruikt.</p></div><button class="primary" data-action="article">+ Artikel toevoegen</button></div><div class="table-wrap"><table><thead><tr><th>Omschrijving</th><th>Type</th><th>Eenheid</th><th>Verkoop excl. btw</th><th>Inkoop excl. btw</th><th>Standaard</th><th></th></tr></thead><tbody>${state.articles.map(a=>`<tr><td><strong>${esc(a.name)}</strong></td><td>${esc(canonicalKind(a.kind)==='plants'?'Planten':canonicalKind(a.kind)==='hours'?'Arbeid':'Materiaal')}</td><td>${esc(a.unit||'stuk')}</td><td>${fmt(a.price)}</td><td>${fmt(a.cost)}</td><td><span class="pill ${a.billableDefault===false?'cost-only':''}">${a.billableDefault===false?'Alleen intern':'Op factuur'}</span></td><td><button class="secondary tiny" data-action="edit-article" data-id="${a.id}">Bewerken</button> <button class="danger tiny" data-action="delete" data-type="articles" data-id="${a.id}">Verwijder</button></td></tr>`).join('')||'<tr><td colspan="7">Nog geen artikelen toegevoegd.</td></tr>'}</tbody></table></div>`)}
 function entries(){
@@ -251,26 +420,293 @@ function entries(){
    ${expanded?`<div class="work-job-body"><div class="toolbar" style="margin-bottom:13px"><button class="primary tiny" data-action="entry" data-id="${esc(job.id)}" ${job.id==='missing'?'disabled':''}>+ Regel toevoegen</button><button class="secondary tiny" data-action="open-job-from-work" data-id="${esc(job.id)}" ${job.id==='missing'?'disabled':''}>Open werfdossier</button></div>${workRows(rows)}${financeSummary(revenue,cost)}</div>`:''}</section>`;
  }).join(''):'<section class="card empty"><p>Je hebt nog geen werven. Maak eerst een klant en een werf aan.</p><button class="primary" data-action="job">+ Nieuwe werf</button></section>'}`;
 }
-function quoteTotal(q){return (q.lines||[]).reduce((s,l)=>s+Number(l.qty)*Number(l.price),0)}
-function quotes(){return card(`<div class="section-head"><h2>Offertevoorstellen</h2><button class="primary" data-action="quote">+ Offerte maken</button></div><div class="table-wrap"><table><thead><tr><th>Nummer</th><th>Klant</th><th>Beschrijving</th><th>Totaal excl. btw</th><th>Status</th><th></th></tr></thead><tbody>${state.quotes.map(q=>`<tr><td>${esc(q.number)}</td><td>${esc(clientName(q.clientId))}</td><td>${esc(q.title)}</td><td>${fmt(quoteTotal(q))}</td><td><span class="pill">${esc(q.status)}</span></td><td><button class="secondary tiny" data-action="quote-status" data-id="${q.id}">Status</button> <button class="secondary tiny" data-action="quote-job" data-id="${q.id}">→ Werf</button> <button class="ghost tiny" data-action="print-quote" data-id="${q.id}">Afdrukken</button></td></tr>`).join('')||'<tr><td colspan="6">Nog geen offertes.</td></tr>'}</tbody></table></div>`)}
+function quoteTotal(q){return (q.lines||[]).reduce((sum,l)=>sum+Math.round((Number(l.qty)||0)*(Number(l.price)||0)*100)/100,0)}
+function nextQuoteNumber(quotes){
+ const numbers=new Set(quotes.map(q=>String(q.number||'').trim().toUpperCase()));
+ const max=quotes.reduce((highest,q)=>{
+  const match=/^OFF-(\d+)$/i.exec(String(q.number||'').trim());
+  return match?Math.max(highest,Number(match[1])):highest;
+ },0);
+ let number=max+1;
+ while(numbers.has('OFF-'+String(number).padStart(4,'0')))number++;
+ return 'OFF-'+String(number).padStart(4,'0');
+}
+function quoteEditButton(q){
+ const draft=q.status==='concept'||!q.status;
+ return `<button class="${draft?'primary':'secondary'} tiny" data-action="${draft?'edit-quote':'revise-quote'}" data-id="${esc(q.id)}">${draft?'Bewerken':'Herzien'}</button>`;
+}
+function quotes(){return card(`<div class="section-head"><div><h2>Offertevoorstellen</h2><p class="small muted">Pas concepten aan. Verzonden en aanvaarde voorstellen kun je als nieuwe conceptversie herzien, zodat de oorspronkelijke offerte bewaard blijft.</p></div><button class="primary" data-action="quote">+ Offerte maken</button></div><div class="table-wrap"><table class="quote-overview-table"><thead><tr><th>Nummer</th><th>Klant</th><th>Beschrijving</th><th>Totaal excl. btw</th><th>Status</th><th>Acties</th></tr></thead><tbody>${state.quotes.map(q=>`<tr>
+ <td><strong>${esc(q.number)}</strong>${q.revisionOf?`<small class="quote-revision-note">Herziening van ${esc(state.quotes.find(source=>source.id===q.revisionOf)?.number||'eerdere offerte')}</small>`:''}</td>
+ <td>${esc(clientName(q.clientId))}</td><td>${esc(q.title)}</td>
+ <td>${fmt(quoteTotal(q))}</td><td><span class="pill ${q.status==='accepted'?'amber':''}">${esc(q.status||'concept')}</span></td>
+ <td><div class="toolbar quote-row-actions">${quoteEditButton(q)}
+ ${q.status==='accepted'?'<span class="small muted">Aanvaard</span>':`<button class="secondary tiny" data-action="quote-status" data-id="${esc(q.id)}">Status</button>`}
+ <button class="secondary tiny" data-action="quote-job" data-id="${esc(q.id)}">→ Werf</button>
+ <button class="ghost tiny" data-action="print-quote" data-id="${esc(q.id)}">Afdrukken</button>
+ </div></td></tr>`).join('')||'<tr><td colspan="6">Nog geen offertes.</td></tr>'}</tbody></table></div>`)}
+
 function invoices(){return `${card(`<div class="section-head"><div><h2>Concepten voor Dexxter</h2><p class="small muted">Maak concepten uit nog niet gefactureerde werkbonnen. Definitieve uitgifte en Peppol gebeuren in Dexxter.</p></div><button class="primary" data-action="invoice">+ Factuurvoorstel</button></div><div class="table-wrap"><table><thead><tr><th>Referentie</th><th>Klant</th><th>Datum</th><th>Excl. btw</th><th>Status</th><th></th></tr></thead><tbody>${state.invoices.map(i=>`<tr><td>${esc(i.number)}</td><td>${esc(clientName(i.clientId))}</td><td>${niceDate(i.date)}</td><td>${fmt(i.total)}</td><td><span class="pill ${i.status==='accepted'?'amber':''}">${esc(i.status)}</span></td><td><button class="ghost tiny" data-action="print-invoice" data-id="${i.id}">PDF / print</button> <button class="secondary tiny" data-action="send-invoice" data-id="${i.id}">Naar Dexxter</button> ${i.status==='concept'?`<button class="danger tiny" data-action="delete-invoice-draft" data-id="${esc(i.id)}">Concept verwijderen</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6">Nog geen factuurvoorstellen.</td></tr>'}</tbody></table></div>`)}<div style="height:16px"></div><div class="warning-box"><strong>Belangrijk:</strong> een document mailen naar de Dexxter-inbox is nog geen Peppol-verzending. Verifieer in Dexxter de verwerking en factuurnummering. Automatisch mailen werkt pas nadat Microsoft Graph veilig is geconfigureerd.</div>`}
+
+const machineRatePresets=[["Holmac HZ30","Kluitsteker","u",30000,6000,10,100,250,10,3,"diesel","3.000–6.000 u (schatting)"],["New Holland TN90","Tractor","u",20000,8000,10,250,300,6,6,"diesel","6.000–12.000 u totaal (indicatie)"],["New Holland Boomer 30","Compacttractor","u",25000,7500,10,180,250,4,3.5,"diesel","3.500–7.000 u totaal (indicatie)"],["John Deere 1026R","Compacttractor","u",20000,6000,10,140,200,4,3,"diesel","3.500–7.000 u totaal (indicatie)"],["Volkswagen Crafter","Bestelwagen","km",48000,12000,7,25000,1800,0.12,9.5,"diesel","300.000–400.000 km totaal (indicatie)"],["Land Rover Defender","Terreinwagen","km",33000,15000,8,10000,1200,0.2,10.5,"diesel","250.000–350.000 km totaal (schatting)"],["Twintrailer","Aanhanger","km",9000,2000,10,9000,200,0.05,0,"geen","10–20 jaar (geen draaiurenteller)"],["John Deere X350R zitmaaier","Zitmaaier","u",4500,800,8,100,75,3,2.5,"benzine","500–1.500 u (schatting; 300 u garantie ≠ levensduur)"],["John Deere grasmaaier","Loopmaaier (type te bevestigen)","u",2000,300,7,90,30,2,1.2,"benzine","300–800 u (als benzine-loopmaaier)"]].map(x=>({
+ name:x[0],type:x[1],unit:x[2],purchasePrice:x[3],residualValue:x[4],
+ usefulYears:x[5],annualUse:x[6],fixedAnnual:x[7],maintenanceUnit:x[8],
+ fuelUse:x[9],fuelType:x[10],expectedLife:x[11],funding:'purchase',
+ annualLease:0,margin:0.30,fuelMode:'include',
+ fuelPrice:x[10]==='benzine'?1.70:x[10]==='diesel'?1.50:0,
+ assumptions:true,
+}));
+function machineRate(m){
+ const n=x=>Number(x)||0,unit=m.unit==='km'?'km':'u';
+ const use=n(m.annualUse),years=n(m.usefulYears),price=n(m.purchasePrice),residual=n(m.residualValue);
+ const margin=m.margin===undefined?0.30:n(m.margin);
+ const funding=m.funding==='renting'?'renting':'purchase';
+ if(use<=0||margin<0||margin>=1||((funding==='purchase')&&(years<=0||price<=0||residual>price||residual<0)))return null;
+ const depreciation=funding==='renting'?0:(price-residual)/years;
+ const capital=funding==='renting'?0:(price+residual)/2*0.04;
+ const lease=funding==='renting'?n(m.annualLease):0;
+ const fixed=(depreciation+capital+lease+n(m.fixedAnnual))/use;
+ // A towed implement or any machine marked 'geen' must not charge fuel again.
+ const fuel=m.fuelType==='geen'?0:n(m.fuelUse)*n(m.fuelPrice)/(unit==='km'?100:1);
+ const maintenance=n(m.maintenanceUnit);
+ const internalExFuel=fixed+maintenance;
+ const internalWithFuel=internalExFuel+fuel;
+ const saleExFuel=internalExFuel/(1-margin);
+ const saleWithFuel=internalWithFuel/(1-margin);
+ // Older records without fuelMode keep the existing inclusive-fuel behaviour.
+ const includeFuel=m.fuelMode!=='exclude';
+ return {
+  unit,depreciation,capital,fixed,fuel,maintenance,
+  internalExFuel,internalWithFuel,saleExFuel,saleWithFuel,includeFuel,
+  internal:includeFuel?internalWithFuel:internalExFuel,
+  sale:includeFuel?saleWithFuel:saleExFuel
+ };
+}
+function rateEuro(n){return fmt(n)}
+
+
 function machines(){
  const cards=state.machines.map(m=>{
-  const logs=state.machineLogs.filter(x=>x.machineId===m.id),total=logs.reduce((s,l)=>s+l.cost,0);
-  return card(`<div class="section-head"><div><h3>${esc(m.name)}</h3><span class="small muted">${esc(m.type||'Machine')}</span></div><span class="pill ${m.nextService&&m.nextService<today()?'red':'amber'}">${m.nextService?'Onderhoud '+niceDate(m.nextService):'Geen onderhoudsdatum'}</span></div><p><strong>${esc(m.hours||0)}</strong> draaiuren · <strong>${fmt(total)}</strong> geregistreerde kosten</p><div class="toolbar"><button class="secondary tiny" data-action="machine-log" data-id="${m.id}">+ Onderhoud / kost</button><button class="secondary tiny" data-action="machine-hours" data-id="${m.id}">Draaiuren</button></div>${logs.slice(-3).reverse().map(l=>`<div class="list-row small"><span>${niceDate(l.date)} · ${esc(l.title)}</span><b>${fmt(l.cost)}</b></div>`).join('')}`);
+  const rate=machineRate(m),unit=m.unit==='km'?'km':'u';
+  return `<section class="card machine-item-card"><div class="section-head"><div><h3>${esc(m.name)}</h3><span class="small muted">${esc(m.type||'Machine')} · Prijs per ${unit==='km'?'kilometer':'draaiuur'}</span></div></div>
+  ${rate?`<div class="machine-rate-cards"><div><small>Interne kostprijs</small><strong>${rateEuro(rate.internal)}<span>/${unit}</span></strong></div><div><small>Verkoopprijs excl. btw</small><strong>${rateEuro(rate.sale)}<span>/${unit}</span></strong></div></div>
+  <div class="machine-fuel-comparison" aria-label="Kostprijzen met en zonder brandstof">
+    <div class="machine-fuel-option ${rate.includeFuel?'is-selected':''}"><strong>Met brandstof</strong><small>Intern: ${rateEuro(rate.internalWithFuel)}/${unit}</small><small>Verkoop: ${rateEuro(rate.saleWithFuel)}/${unit}</small>${rate.includeFuel?'<span class="machine-fuel-selected">Gekozen tarief</span>':''}</div>
+    <div class="machine-fuel-option ${!rate.includeFuel?'is-selected':''}"><strong>Zonder brandstof</strong><small>Intern: ${rateEuro(rate.internalExFuel)}/${unit}</small><small>Verkoop: ${rateEuro(rate.saleExFuel)}/${unit}</small>${!rate.includeFuel?'<span class="machine-fuel-selected">Gekozen tarief</span>':''}</div>
+  </div><p class="small muted">Geschatte brandstof: ${rateEuro(rate.fuel)}/${unit} · ${esc(m.annualUse)} ${unit}/jaar · zonder bestuurder.</p>`
+  :'<p class="small muted">Vul de aankoopwaarde, levensduur en het jaarlijkse gebruik in om de prijs te berekenen.</p>'}
+  <div class="toolbar machine-item-actions"><button class="primary tiny" data-action="edit-machine" data-id="${esc(m.id)}">Wijzig prijsberekening</button><button class="danger tiny" data-action="delete-machine" data-id="${esc(m.id)}">Verwijder machine</button></div></section>`;
  });
- return `<div class="section-head"><h2>Machinepark & onderhoud</h2><button class="primary" data-action="machine">+ Machine toevoegen</button></div><div class="grid two">${cards.join('')||card('<div class="empty">Voeg je tractor, frezen, graafmachine of andere machines toe.</div>')}</div>`;
+ return `<div class="section-head"><div><h2>Machinekostprijzen</h2><p class="small muted">Bepaal voor elke machine een tarief per uur of kilometer. Inclusief of exclusief brandstof, zonder bestuurder.</p></div><div class="toolbar"><button class="secondary" data-action="seed-machines">+ Jouw 9 machines laden</button><button class="primary" data-action="machine">+ Machine toevoegen</button></div></div>
+ <div class="warning-box small machine-warning">De tarieven zijn schattingen op basis van aankoopwaarde, restwaarde, afschrijving, jaarlijkse inzet, vaste kosten, brandstof en gemiddelde slijtage- of herstellingskosten. Je kunt alle aannames per machine aanpassen.</div>
+ <div class="grid two">${cards.join('')||card('<div class="empty">Nog geen machines. Voeg een machine toe of laad je negen machines met voorlopige tarieven.</div>')}</div>`;
 }
+
 function portal(){return `${card(`<h2>Klantenportaal</h2><p>Maak per klant een unieke, tijdelijk geldige link. De klant kan daarmee zijn eigen werfstatus, geplande afspraken en gedeelde documentenoverzichten bekijken. Interne marges en de gegevens van andere klanten zijn niet zichtbaar.</p><div class="warning-box">Portaallinks kunnen alleen worden aangemaakt wanneer de online database werkt. Deel links alleen met de bedoelde klant en controleer de informatie voordat je ze doorstuurt.</div><div class="stack" style="margin-top:16px">${state.clients.map(c=>`<div class="list-row"><b>${esc(c.name)}</b><button class="primary tiny" data-action="portal-link" data-id="${c.id}">Maak klantlink (14 dagen)</button></div>`).join('')||'<p class="muted">Voeg eerst een klant toe.</p>'}</div>`)}`}
 function settings(){return `${card(`<h2>Oefenen met fictieve gegevens</h2><p class="small muted">Maak voorbeeldklanten, werven, afspraken, deadlines, werkbonnen, artikelen, offertes en machines aan. Alle voorbeelden beginnen met DEMO en zijn niet echt. Je eigen gegevens blijven staan.</p><div class="toolbar"><button class="primary" data-action="load-examples">+ Laad oefengegevens</button><button class="secondary" data-action="clear-examples">Verwijder alleen voorbeelden</button></div><p class="small muted">${countExamples()} voorbeeldrecords aanwezig. Laden en wissen kan alleen in lokale demomodus; voorbeeldfacturen zijn niet bedoeld voor Peppol of verzending.</p>`)}<div style="height:16px"></div>${card(`<h2>Bedrijfsinstellingen</h2><div class="form-grid">${field('Uurtarief excl. btw (€)','settingRate','number',state.settings.hourlyRate,'step="0.01" min="0"')}${field('Interne arbeidskost per uur (€)','settingCost','number',state.settings.internalCost,'step="0.01" min="0"')}${field('Bedrijfsnaam','settingCompany','text',state.settings.company)}${field('Btw-nummer','settingVat','text',state.settings.vatNumber)}${field('Dexxter Inbox (weergave)','settingDexxter','email',state.settings.dexxter)}<div class="full"><button class="primary" data-action="save-settings">Instellingen opslaan</button></div></div>`)}<div style="height:16px"></div>${card(`<h2>Opslag en back-up</h2><p><strong>Modus:</strong> ${mode==='online'?'Online database met gebruikerslogin':'Lokale demonstratie in deze browser'}</p><p class="small muted">${mode==='online'?'Wijzigingen worden versiegecontroleerd opgeslagen in Supabase. Bij gelijktijdige bewerking moet je eerst vernieuwen.':'Gebruik dit niet als enige opslag van echte bedrijfsgegevens. Voor online toegang moeten Supabase en hosting ingesteld zijn.'}</p><div class="toolbar"><button class="secondary" data-action="backup">Exporteer back-up (JSON)</button><button class="secondary" data-action="import">Importeer back-up</button><button class="ghost" data-action="reload">Ververs gegevens</button><input id="importFile" type="file" accept=".json,application/json" class="hidden"></div>`)}<div style="height:16px"></div>${card(`<h2>Microsoft 365 / Dexxter</h2><p>Afzender: <strong>info@semperviridi.be</strong> · Ontvanger: <strong>${esc(state.settings.dexxter)}</strong></p><p class="small muted">Server gebruikt Microsoft Graph met afzonderlijke tenant-/app-geheimen. Bewaar geen Microsoft-wachtwoorden in deze app.</p><button class="secondary" data-action="dispatches">Bekijk verzendstatus</button><div id="dispatchList" class="small muted"></div>`)}`}
 function openModal(title,body){$('#modalTitle').textContent=title;$('#modalBody').innerHTML=body;$('#modalLayer').classList.remove('hidden')}
 function closeModal(){$('#modalLayer').classList.add('hidden');$('#modalBody').innerHTML=''}
+function cleanEmployeeName(value){
+ return String(value??'').trim().replace(/\s+/g,' ');
+}
+function employeeKey(value){return cleanEmployeeName(value).toLocaleLowerCase('nl-BE')}
+function knownTeamMembers(){
+ const names=Array.isArray(state.settings?.teamMembers)?state.settings.teamMembers:[];
+ return [...new Map(names.map(cleanEmployeeName).filter(name=>name&&employeeKey(name)!=='ikzelf').map(name=>[employeeKey(name),name])).values()]
+  .sort((a,b)=>a.localeCompare(b,'nl'));
+}
+function employeeHasPersonalCost(name){
+ const key=employeeKey(name),rate=state.settings?.employeeHourlyCosts?.[key];
+ return rate!==undefined&&rate!==null&&rate!==''&&Number.isFinite(Number(rate))&&Number(rate)>=0;
+}
+function employeeHourlyCost(name){
+ if(employeeHasPersonalCost(name))return Number(state.settings.employeeHourlyCosts[employeeKey(name)]);
+ const fallback=Number(state.settings?.internalCost);
+ return Number.isFinite(fallback)&&fallback>=0?fallback:0;
+}
+function employeeCostFromInput(raw){
+ const value=String(raw??'').trim().replace(',','.');
+ if(!value||!/^(?:\d+)(?:\.\d{1,2})?$/.test(value))throw Error('Vul een kostprijs per uur in met maximaal 2 decimalen.');
+ const number=Number(value);
+ if(!Number.isFinite(number)||number<0||number>10000)throw Error('De uurkostprijs moet tussen € 0 en € 10.000 liggen.');
+ return Math.round(number*100)/100;
+}
+function employeeCostText(name){return fmt(employeeHourlyCost(name))+'/u'}
+function teamLegacyHours(){
+ return (state.entries||[]).filter(e=>canonicalKind(e.kind)==='hours'&&employeeKey(e.worker)==='ikzelf');
+}
+function openTeamManager(){
+ const team=knownTeamMembers(),legacy=teamLegacyHours();
+ openModal('Medewerkers beheren',`<div class="team-manage">
+ <p class="small muted">Sla medewerkers op met een eigen <strong>interne kostprijs per uur</strong> voor de werfnacalculatie. Ook je eigen naam voeg je als medewerker toe. Dit is niet automatisch het bedrag dat op de factuur komt.</p>
+ <div class="team-add-control">
+  <label>Nieuwe medewerker<input id="teamNewName" maxlength="80" autocomplete="off" placeholder="Voor- en achternaam"></label>
+  <label>Interne kost/u (€)<input id="teamNewHourlyCost" type="number" step="0.01" min="0" max="10000" inputmode="decimal" value="${esc(state.settings.internalCost??0)}"></label>
+  <button class="primary" data-action="team-add">+ Opslaan</button>
+ </div>
+ <div class="team-list">
+  ${team.length?team.map(name=>`<div class="team-list-row">
+   <div class="team-list-identity"><strong>${esc(name)}</strong><small>${employeeCostText(name)} ${employeeHasPersonalCost(name)?'':'· standaardtarief'}</small></div>
+   <div class="team-list-actions">
+    <button class="secondary tiny" data-action="team-edit" data-name="${esc(name)}">Wijzig</button>
+    <button class="danger tiny" data-action="team-remove" data-name="${esc(name)}">Verwijder</button>
+   </div>
+  </div>`).join(''):'<p class="small muted">Nog geen medewerkers opgeslagen. Voeg hierboven je eigen naam en andere medewerkers toe.</p>'}
+ </div>
+ ${legacy.length?`<div class="team-legacy">
+ <strong>Oude uren zonder persoonsnaam</strong>
+ <p class="small muted">Er staan nog ${legacy.length} urenregistraties op de vroegere standaardnaam. Kies aan wie deze uren toebehoren; er wordt niets automatisch gewijzigd.</p>
+ <div class="team-legacy-controls">
+ <label>Deze oude uren toewijzen aan<select id="teamLegacyTarget"><option value="">Kies medewerker…</option>${team.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('')}</select></label>
+ <button class="secondary" data-action="team-assign-legacy" ${team.length?'':'disabled'}>Oude uren toewijzen</button>
+ </div></div>`:''}
+ <p class="small muted">Bij een wijziging van de uurkostprijs blijven bestaande uren en hun reeds geboekte kosten ongewijzigd. Nieuwe dagafsluitingen gebruiken het nieuwe tarief. Verwijderen uit de keuzelijst wist geen oude uren.</p>
+ </div>`);
+}
+function openTeamRename(name){
+ const old=knownTeamMembers().find(x=>employeeKey(x)===employeeKey(name));
+ if(!old)return notice('Medewerker niet gevonden.',true);
+ openModal('Naam medewerker wijzigen',`<div class="team-manage">
+ <p class="small muted">Pas de naam en interne kostprijs per uur aan. Een naamswijziging werkt ook door in oude urenregistraties. Een prijswijziging geldt alleen voor nieuwe uren, niet met terugwerkende kracht.</p>
+ <input type="hidden" id="teamOldName" value="${esc(old)}">
+ <label>Naam medewerker<input id="teamRenameName" maxlength="80" value="${esc(old)}" autocomplete="off"></label>
+ <label>Interne kostprijs per uur (€)<input id="teamRenameHourlyCost" type="number" step="0.01" min="0" max="10000" inputmode="decimal" value="${esc(employeeHourlyCost(old))}"></label>
+ <div class="toolbar">
+ <button class="primary" data-action="team-save-rename">Naam wijzigen</button>
+ <button class="secondary" data-action="team-manage">Terug</button>
+ </div></div>`);
+}
+
+function employeeNameError(value){
+ const name=cleanEmployeeName(value);
+ if(name.length<2||name.length>80)return 'Vul een naam van 2 tot 80 tekens in.';
+ if(employeeKey(name)==='ikzelf')return 'Gebruik de echte naam van de medewerker, niet de oude standaardnaam.';
+ if(['niet toegewezen','oude uren (nog toe te wijzen)'].includes(employeeKey(name)))return 'Deze naam is gereserveerd voor oude of niet-toegewezen uren. Kies de echte naam.';
+ return '';
+}
+async function saveNewEmployee(raw,rawCost){
+ const name=cleanEmployeeName(raw),error=employeeNameError(name);
+ if(error){notice(error,true);return null}
+ if(knownTeamMembers().some(n=>employeeKey(n)===employeeKey(name))){
+  notice('Deze medewerker is al opgeslagen.',true);return null;
+ }
+ let cost;
+ try{cost=employeeCostFromInput(rawCost)}catch(e){notice(e.message,true);return null}
+ const saved=await commit(s=>{
+  s.settings.teamMembers??=[];
+  if(s.settings.teamMembers.some(n=>employeeKey(n)===employeeKey(name)))throw Error('Medewerker bestaat al.');
+  s.settings.teamMembers.push(name);
+  s.settings.employeeHourlyCosts??={};
+  s.settings.employeeHourlyCosts[employeeKey(name)]=cost;
+ });
+ return saved?name:null;
+}
+function entryEmployeeOptions(selected=''){
+ const match=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(selected));
+ const old=cleanEmployeeName(selected),legacy=old&&!match;
+ return `<option value="" ${!old?'selected':''}>Geen medewerker</option>${knownTeamMembers().map(n=>`<option value="${esc(n)}" ${match===n?'selected':''}>${esc(n)}</option>`).join('')}${legacy?`<option value="${esc(old)}" selected>${employeeKey(old)==='ikzelf'?'Oude standaardnaam (toewijzen via Medewerkers beheren)':esc(old)+' (oude registratie)'}</option>`:''}`;
+}
+function employeeSelectOptions(){
+ return `<option value="">Kies medewerker…</option>${knownTeamMembers().map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('')}`;
+}
+function refreshDayEmployeeOptions(selectName=''){
+ const items=[...document.querySelectorAll('.day-person-name')];
+ let newNameAssigned=false;
+ for(const input of items){
+  const before=input.value;
+  input.innerHTML=employeeSelectOptions();
+  const candidate=before||(!newNameAssigned?selectName:'');
+  const match=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(candidate));
+  if(match)input.value=match;
+  if(!before&&match)newNameAssigned=true;
+ }
+}
+function dayPersonRow(name=''){
+ const ident=uid();
+ const selected=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(name))||'';
+ return `<div class="day-person-row" data-row="${esc(ident)}">
+ <label>Medewerker<select class="day-person-name" aria-label="Kies medewerker"><option value="">Kies medewerker…</option>${knownTeamMembers().map(n=>`<option value="${esc(n)}" ${n===selected?'selected':''}>${esc(n)}</option>`).join('')}</select><small class="day-person-rate">${selected?employeeCostText(selected):'Kies een medewerker voor zijn uurkost'}</small></label>
+ <label>Uren<input class="day-person-hours" inputmode="decimal" type="number" step="0.25" min="0" max="24" placeholder="bv. 7,5" aria-label="Gewerkte uren voor medewerker"></label>
+ <button type="button" class="danger tiny day-remove-person" data-action="remove-day-person" title="Verwijder persoon uit deze registratie" aria-label="Verwijder persoon uit deze registratie">×</button></div>`;
+}
+
+function updateDayHoursTotal(){
+ const el=$('#dayCloseTotal');if(!el)return;
+ let totalHours=0,totalCost=0;
+ for(const row of document.querySelectorAll('.day-person-row')){
+  const name=row.querySelector('.day-person-name')?.value||'';
+  const qty=Number(String(row.querySelector('.day-person-hours')?.value||'0').replace(',','.'));
+  const valid=Number.isFinite(qty)&&qty>0?qty:0;
+  totalHours+=valid;
+  const stored=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(name));
+  if(stored)totalCost+=valid*employeeHourlyCost(stored);
+  const label=row.querySelector('.day-person-rate');
+  if(label)label.textContent=stored?'Interne uurkost: '+employeeCostText(stored):'Kies een medewerker voor zijn uurkost';
+ }
+ el.textContent=totalHours.toLocaleString('nl-BE',{maximumFractionDigits:2})+' persoonsuren';
+ const costNode=$('#dayCloseCostTotal');
+ if(costNode)costNode.textContent='Interne arbeidskosten: '+fmt(totalCost);
+}
+
+function openDayClose(jobId='',workDate=''){
+ if(!state.jobs.length){notice('Maak eerst een werf aan voordat je uren registreert.',true);return}
+ const jobOptions=options([...state.jobs].sort((a,b)=>a.title.localeCompare(b.title,'nl')),'Selecteer de werf');
+ openModal('Dag afsluiten',`<div class="day-close-form"><p class="small muted">Registreer de gepresteerde uren voor één werf. Je kunt later voor een andere werf nog een registratie toevoegen.</p>
+ <div class="form-grid">${field('Werkdatum *','dayCloseDate','date',workDate||today())}${select('Werf *','dayCloseJob',jobOptions)}</div>
+ <div class="day-people-head"><h3>Wie heeft er gewerkt?</h3><button class="secondary tiny" data-action="add-day-person">+ Medewerker</button></div>
+ <div id="dayPersonRows">${dayPersonRow()}</div>
+ <div class="day-new-employee">
+   <label>Nieuwe medewerker opslaan<input id="dayNewEmployeeName" maxlength="80" autocomplete="off" placeholder="Naam toevoegen aan medewerkerslijst"></label>
+   <label>Interne kost/u (€)<input id="dayNewEmployeeHourlyCost" type="number" step="0.01" min="0" max="10000" inputmode="decimal" value="${esc(state.settings.internalCost??0)}"></label>
+   <button class="secondary" data-action="day-add-employee">+ Naam opslaan</button>
+ </div>
+ <p class="small muted">Kies een opgeslagen naam. Nieuwe namen blijven ook voor volgende werkdagen beschikbaar.</p>
+ <label>Opmerking (optioneel)<textarea id="dayCloseNote" maxlength="250" rows="2" placeholder="Bijv. snoeiwerken en groenafval"></textarea></label>
+ <div class="day-close-summary"><strong id="dayCloseTotal">0 persoonsuren</strong><strong class="day-close-cost" id="dayCloseCostTotal">Interne arbeidskosten: € 0</strong><span>Per medewerker wordt zijn opgeslagen interne uurkost gebruikt. Uren worden niet automatisch gefactureerd.</span></div>
+ <button class="primary wide day-save" data-action="save-day-close">✓ Uren opslaan en dag afsluiten</button></div>`);
+ if(jobId&&state.jobs.some(j=>j.id===jobId))$('#dayCloseJob').value=jobId;
+ updateDayHoursTotal();
+}
+
+async function saveDayClose(){
+ try{
+  const date=val('dayCloseDate'),jobId=val('dayCloseJob'),note=val('dayCloseNote');
+  need(/^\d{4}-\d{2}-\d{2}$/.test(date)&&dateString(new Date(date+'T12:00:00'))===date,'Kies een geldige werkdatum.');
+  need(state.jobs.some(j=>j.id===jobId),'Kies eerst de werf waarop gewerkt is.');
+  const raw=[...document.querySelectorAll('.day-person-row')];
+  need(raw.length>0,'Voeg minstens één persoon toe.');
+  const people=raw.map(row=>{
+   const name=row.querySelector('.day-person-name').value.trim().replace(/\s+/g,' ');
+   const input=row.querySelector('.day-person-hours').value.trim().replace(',','.');
+   const qty=Number(input);
+   need(name.length>=2&&name.length<=80,'Kies voor elke persoon een opgeslagen medewerker.');
+   need(knownTeamMembers().some(n=>employeeKey(n)===employeeKey(name)),'Kies een opgeslagen medewerker uit de keuzelijst.');
+   need(input!==''&&Number.isFinite(qty)&&qty>0&&qty<=24&&Math.abs(qty*4-Math.round(qty*4))<1e-8,'Vul voor elke persoon geldige uren in, in kwartieren (bijv. 7,5).');
+   return {name,qty};
+  });
+  const distinct=new Set(people.map(p=>p.name.toLocaleLowerCase('nl-BE')));
+  need(distinct.size===people.length,'Eenzelfde medewerker staat twee keer in de lijst. Tel de uren bij elkaar op.');
+  for(const person of people){
+   const existing=state.entries.filter(e=>e.date===date&&e.worker?.toLocaleLowerCase('nl-BE')===person.name.toLocaleLowerCase('nl-BE')&&canonicalKind(e.kind)==='hours').reduce((n,e)=>n+Number(e.qty||0),0);
+   need(existing+person.qty<=24,`${person.name}: er staan al ${existing} uren voor deze dag. In totaal mag dit maximaal 24 zijn.`);
+  }
+  const repeats=people.filter(p=>state.entries.some(e=>e.source==='day-close'&&e.jobId===jobId&&e.date===date&&e.worker?.toLocaleLowerCase('nl-BE')===p.name.toLocaleLowerCase('nl-BE')));
+  if(repeats.length&&!confirm('Voor '+repeats.map(x=>x.name).join(', ')+' zijn voor deze werf en datum al uren geregistreerd. Wil je extra uren toevoegen?'))return;
+  const batch=uid();
+  const saved=await commit(s=>{
+   for(const p of people){
+    const cost=employeeHourlyCost(p.name);
+    s.entries.push({id:uid(),jobId,date,kind:'hours',source:'day-close',dayCloseId:batch,worker:p.name,title:'Gepresteerde uren',qty:p.qty,price:0,cost,includeOnInvoice:false,invoiced:false,note});
+   }
+  });
+  if(saved){hoursMonth=date.slice(0,7);hoursWorkerKey=null;closeModal();if(page==='hours')render();notice(people.length+' medewerkers geregistreerd op '+niceDate(date)+'.');}
+ }catch(e){notice(e.message,true)}
+}
 const saveBtn=name=>`<div class="toolbar" style="margin-top:19px"><button class="primary" data-action="${name}">Opslaan</button><button class="ghost" data-action="close-modal">Annuleren</button></div>`;
 function openEventDetail(id){
  const e=state.events.find(x=>x.id===id);if(!e)return notice('Afspraak niet gevonden.',true);
  const packing=e.packing||[],done=packing.filter(x=>x.done).length;
  const client=state.clients.find(x=>x.id===e.clientId),job=state.jobs.find(x=>x.id===e.jobId);
- openModal('Afspraak · '+e.title,`<div class="event-detail"><div class="detail-meta"><strong>📅 ${niceDate(e.date)}</strong><span>🕘 ${esc([e.start,e.end].filter(Boolean).join(' – ')||'Geen uur ingesteld')}</span>${client?`<span>👤 ${esc(client.name)}</span>`:''}${job?`<span>🌿 ${esc(job.title)}</span>`:''}${e.location?`<span>📍 ${esc(e.location)}</span>`:''}</div><div class="toolbar" style="margin:12px 0"><button class="secondary tiny" data-action="edit-event" data-id="${esc(id)}">Afspraak wijzigen</button>${job?`<button class="secondary tiny" data-action="event-to-entry" data-id="${esc(id)}">+ Werkbon</button>`:''}<button class="danger tiny" data-action="delete-event" data-id="${esc(id)}">Verwijderen</button></div><div class="detail-block"><div class="section-head"><h3>Notities</h3></div><label>Bijzonderheden, wat besproken is, toegang, aandachtspunten<textarea id="detailNotes" rows="5" placeholder="Bijvoorbeeld: via zijpoort binnen, klant wil paarse beplanting…">${esc(e.note||'')}</textarea></label><div class="toolbar" style="margin-top:9px"><button class="secondary tiny" data-action="save-event-notes" data-id="${esc(id)}">Notities opslaan</button></div></div><div class="detail-block"><div class="section-head"><h3>Materiaal meenemen</h3><span class="pill ${done===packing.length&&packing.length?'':'amber'}">${done}/${packing.length} klaar</span></div><div class="progress" aria-label="Materiaal afgevinkt"><span style="width:${packing.length?100*done/packing.length:0}%"></span></div><div class="packing-list">${packing.length?packing.map(item=>`<div class="packing-row"><label class="packing-check"><input type="checkbox" data-action="toggle-packing" data-id="${esc(id)}" data-item="${esc(item.id)}" ${item.done?'checked':''}><span class="${item.done?'strike':''}">${esc(item.title)}</span></label><button class="ghost tiny" data-action="delete-packing" data-id="${esc(id)}" data-item="${esc(item.id)}" aria-label="Verwijder ${esc(item.title)}">✕</button></div>`).join(''):'<p class="small muted">Nog geen materiaal toegevoegd. Maak je lijst voor vertrek.</p>'}</div><div class="packing-add"><input id="packingNew" placeholder="Bijv. haagschaar, zakken potgrond, ladder…" aria-label="Nieuw materiaal"><button class="primary" data-action="add-packing" data-id="${esc(id)}">+ Toevoegen</button></div><div class="toolbar" style="margin-top:9px"><button class="secondary tiny" data-action="packing-template" data-id="${esc(id)}">+ Basisuitrusting tuinwerk</button></div></div><div class="notice">De meeneemlijst is een checklist voor je afspraak, geen verbruik op de werkbon. Je kunt later de werkelijk gebruikte materialen apart registreren.</div></div>`);
+ openModal('Afspraak · '+e.title,`<div class="event-detail"><div class="detail-meta"><strong>📅 ${niceDate(e.date)}</strong><span>🕘 ${esc([e.start,e.end].filter(Boolean).join(' – ')||'Geen uur ingesteld')}</span>${client?`<span>👤 ${esc(client.name)}</span>`:''}${job?`<span>🌿 ${esc(job.title)}</span>`:''}${e.location?`<span>📍 ${esc(e.location)}</span>`:''}</div><div class="toolbar" style="margin:12px 0"><button class="secondary tiny" data-action="edit-event" data-id="${esc(id)}">Afspraak wijzigen</button>${job?`<button class="primary tiny" data-action="job-prep" data-id="${esc(job.id)}" data-event="${esc(id)}">🎒 Meenemen</button><button class="secondary tiny" data-action="prep-day-close" data-id="${esc(job.id)}" data-date="${esc(e.date)}">Dag afsluiten</button><button class="secondary tiny" data-action="event-to-entry" data-id="${esc(id)}">+ Werkbon</button>`:''}<button class="danger tiny" data-action="delete-event" data-id="${esc(id)}">Verwijderen</button></div><div class="detail-block"><div class="section-head"><h3>Notities</h3></div><label>Bijzonderheden, wat besproken is, toegang, aandachtspunten<textarea id="detailNotes" rows="5" placeholder="Bijvoorbeeld: via zijpoort binnen, klant wil paarse beplanting…">${esc(e.note||'')}</textarea></label><div class="toolbar" style="margin-top:9px"><button class="secondary tiny" data-action="save-event-notes" data-id="${esc(id)}">Notities opslaan</button></div></div>${job?`<div class="detail-block">${jobPackingUi(job,e.id,'event')}</div>`:''}<div class="detail-block"><div class="section-head"><h3>${job?'Extra voor deze afspraak':'Materiaal meenemen'}</h3><span class="pill ${done===packing.length&&packing.length?'':'amber'}">${done}/${packing.length} klaar</span></div><div class="progress" aria-label="Materiaal afgevinkt"><span style="width:${packing.length?100*done/packing.length:0}%"></span></div><div class="packing-list">${packing.length?packing.map(item=>`<div class="packing-row"><label class="packing-check"><input type="checkbox" data-action="toggle-packing" data-id="${esc(id)}" data-item="${esc(item.id)}" ${item.done?'checked':''}><span class="${item.done?'strike':''}">${esc(item.title)}</span></label><button class="ghost tiny" data-action="delete-packing" data-id="${esc(id)}" data-item="${esc(item.id)}" aria-label="Verwijder ${esc(item.title)}">✕</button></div>`).join(''):'<p class="small muted">Nog geen materiaal toegevoegd. Maak je lijst voor vertrek.</p>'}</div><div class="packing-add"><input id="packingNew" placeholder="Bijv. haagschaar, zakken potgrond, ladder…" aria-label="Nieuw materiaal"><button class="primary" data-action="add-packing" data-id="${esc(id)}">+ Toevoegen</button></div><div class="toolbar" style="margin-top:9px"><button class="secondary tiny" data-action="packing-template" data-id="${esc(id)}">+ Basisuitrusting tuinwerk</button></div></div><div class="notice">De meeneemlijst is een checklist voor je afspraak, geen verbruik op de werkbon. Je kunt later de werkelijk gebruikte materialen apart registreren.</div></div>`);
 }
 
 let entryEditorOrigin=null;
@@ -282,7 +718,7 @@ function makeForm(action,context={}){
  if(action==='entry'){
   entryEditorOrigin=page==='jobs'?{jobId:context.id||selectedJobId,tab:jobTab,partId:context.partId||selectedSectionId}:null;
   const edited=state.entries.find(e=>e.id===context.editId),jobId=edited?.jobId||context.id||'',partId=edited?.partId||context.partId||'',kind=canonicalKind(edited?.kind||'hours');
-  openModal(edited?'Werkbonregel bewerken':'Werkuren, materialen of planten registreren',`<div class="form-grid">${select('Werf *','fJob',options(state.jobs,'Kies werf',jobId))}${select('Werfdeel (optioneel)','fPart',partOptions(jobId,partId))}${field('Datum *','fDate','date',edited?.date||today())}${select('Soort registratie','fKind','<option value="hours">Werkuren</option><option value="materials">Materiaal / machine</option><option value="plants">Plantgoed</option>')}${select('Artikel uit prijslijst','fArticle',options(state.articles.map(a=>({...a,title:a.name})),'Eigen omschrijving',edited?.articleId||''))}${field('Omschrijving *','fTitle','text',edited?.title||'')}${field('Aantal of uren *','fQty','number',edited?.qty??1,'min="0.01" step="0.01"')}${field('Verkoopprijs per eenheid (€)','fPrice','number',edited?.price??(kind==='hours'?state.settings.hourlyRate:0),'min="0" step="0.01"')}${field('Directe kost per eenheid (€)','fCost','number',edited?.cost??(kind==='hours'?state.settings.internalCost:0),'min="0" step="0.01"')}${field('Medewerker (optioneel)','fWorker','text',edited?.worker||'')}<label class="full billing-control">Komt deze regel op de factuur?<select id="fBilling"><option value="invoice">Ja — aan klant aanrekenen</option><option value="internal">Nee — alleen interne projectkost</option></select></label></div><div class="billing-preview" id="billingPreview" role="status" aria-live="polite"></div><input type="hidden" id="fEditId" value="${esc(edited?.id||'')}"><p class="small muted">Verkoop- en kostprijzen zijn excl. btw. Een interne kost telt mee in de nacalculatie maar verschijnt nooit in het factuurvoorstel. Regels in een conceptfactuur kun je nog wijzigen of verwijderen; het factuurbedrag wordt automatisch aangepast. Na aanbieding aan Dexxter blijft de regel beschermd.</p>${saveBtn('save-entry')}<div class="notice">Nieuwe artikelen en prijzen kun je opslaan via <b>Artikelen & prijzen</b>. Ze blijven daar beschikbaar voor alle werven.</div>`);
+  openModal(edited?'Werkbonregel bewerken':'Werkuren, materialen of planten registreren',`<div class="form-grid">${select('Werf *','fJob',options(state.jobs,'Kies werf',jobId))}${select('Werfdeel (optioneel)','fPart',partOptions(jobId,partId))}${field('Datum *','fDate','date',edited?.date||today())}${select('Soort registratie','fKind','<option value="hours">Werkuren</option><option value="materials">Materiaal / machine</option><option value="plants">Plantgoed</option>')}${select('Artikel uit prijslijst','fArticle',options(state.articles.map(a=>({...a,title:a.name})),'Eigen omschrijving',edited?.articleId||''))}${field('Omschrijving *','fTitle','text',edited?.title||'')}${field('Aantal of uren *','fQty','number',edited?.qty??1,'min="0.01" step="0.01"')}${field('Verkoopprijs per eenheid (€)','fPrice','number',edited?.price??(kind==='hours'?state.settings.hourlyRate:0),'min="0" step="0.01"')}${field('Directe kost per eenheid (€)','fCost','number',edited?.cost??(kind==='hours'?state.settings.internalCost:0),'min="0" step="0.01"')}${select('Medewerker (optioneel)','fWorker',entryEmployeeOptions(edited?.worker||''))}<label class="full billing-control">Komt deze regel op de factuur?<select id="fBilling"><option value="invoice">Ja — aan klant aanrekenen</option><option value="internal">Nee — alleen interne projectkost</option></select></label></div><div class="billing-preview" id="billingPreview" role="status" aria-live="polite"></div><input type="hidden" id="fEditId" value="${esc(edited?.id||'')}"><p class="small muted">Verkoop- en kostprijzen zijn excl. btw. Een interne kost telt mee in de nacalculatie maar verschijnt nooit in het factuurvoorstel. Regels in een conceptfactuur kun je nog wijzigen of verwijderen; het factuurbedrag wordt automatisch aangepast. Na aanbieding aan Dexxter blijft de regel beschermd.</p>${saveBtn('save-entry')}<div class="notice">Nieuwe artikelen en prijzen kun je opslaan via <b>Artikelen & prijzen</b>. Ze blijven daar beschikbaar voor alle werven.</div>`);
   $('#fKind').value=kind;
   $('#fBilling').value=isBillable(edited)?'invoice':'internal';
   const refreshBilling=()=>{const invoiced=$('#fBilling').value==='invoice',q=Number($('#fQty').value)||0,sale=Number($('#fPrice').value)||0,cost=Number($('#fCost').value)||0,unitCost=cost;$('#billingPreview').innerHTML=`<div><small>Opbrengst voor project</small><strong>${fmt(invoiced?q*sale:0)}</strong></div><div><small>Directe projectkost</small><strong>${fmt(q*unitCost)}</strong></div><div><small>Voorlopige bijdrage</small><strong>${fmt((invoiced?q*sale:0)-q*unitCost)}</strong></div><p class="small">${invoiced?'Deze regel verschijnt op je factuurvoorstel.':'Deze regel blijft uitsluitend intern en wordt nooit op de factuur gezet.'}</p>`;};
@@ -290,18 +726,128 @@ function makeForm(action,context={}){
   refreshBilling();
   $('#fJob').addEventListener('change',()=>{$('#fPart').innerHTML=partOptions($('#fJob').value);});
   $('#fArticle').addEventListener('change',()=>{const a=state.articles.find(x=>x.id===$('#fArticle').value);if(!a)return;$('#fKind').value=canonicalKind(a.kind);$('#fTitle').value=a.name;$('#fPrice').value=a.price;$('#fCost').value=a.cost;$('#fBilling').value=a.billableDefault===false?'internal':'invoice';refreshBilling();});
-  $('#fKind').addEventListener('change',()=>{if($('#fKind').value==='hours'&&Number($('#fCost').value)===0)$('#fCost').value=state.settings.internalCost;refreshBilling();});
+  $('#fWorker').addEventListener('change',()=>{
+   // For new hour entries, suggest the saved per-person cost.
+   // Existing entries retain the historical cost until explicitly changed.
+   if(!edited&&$('#fKind').value==='hours'){
+    const worker=knownTeamMembers().find(n=>employeeKey(n)===employeeKey($('#fWorker').value));
+    if(worker)$('#fCost').value=employeeHourlyCost(worker);
+   }
+   refreshBilling();
+  });
+  $('#fKind').addEventListener('change',()=>{
+   if($('#fKind').value==='hours'&&Number($('#fCost').value)===0){
+    const worker=knownTeamMembers().find(n=>employeeKey(n)===employeeKey($('#fWorker').value));
+    $('#fCost').value=worker?employeeHourlyCost(worker):state.settings.internalCost;
+   }
+   refreshBilling();
+  });
  }
  if(action==='article'){const a=state.articles.find(x=>x.id===context.id);openModal(a?'Artikel wijzigen':'Nieuw artikel',`<input type="hidden" id="fArticleId" value="${esc(a?.id||'')}"><div class="form-grid">${field('Artikelnaam *','fName','text',a?.name||'')}${select('Type','fKind','<option value="materials">Materiaal / machine</option><option value="plants">Plantgoed</option><option value="hours">Dienst / arbeid</option>')}${field('Eenheid (bv. stuk, zak, m², uur)','fUnit','text',a?.unit||'stuk')}${field('Verkoopprijs excl. btw (€)','fPrice','number',a?.price??0,'min="0" step="0.01"')}${field('Aankoopkost excl. btw (€)','fCost','number',a?.cost??0,'min="0" step="0.01"')}<label class="full">Standaard bij gebruik op een werkbon<select id="fArticleBilling"><option value="invoice">Op factuur</option><option value="internal">Alleen interne kost</option></select></label></div>${saveBtn('save-article')}`);$('#fKind').value=canonicalKind(a?.kind||'materials');$('#fArticleBilling').value=a?.billableDefault===false?'internal':'invoice';}
- if(action==='quote'){openModal('Offertevoorstel',`<div class="form-grid">${select('Klant *','fClient',options(state.clients,'Kies klant'))}${field('Omschrijving *','fTitle')}${field('Datum','fDate','date',today())}</div><h3 style="margin-top:20px">Offertelijnen (excl. btw)</h3><div id="quoteLines"></div><button class="secondary tiny" data-action="add-line">+ Regel</button>${saveBtn('save-quote')}`);addLine()}
+ if(action==='quote'){
+  const quote=context.id?state.quotes.find(q=>q.id===context.id):null;
+  const source=context.copyId?state.quotes.find(q=>q.id===context.copyId):null;
+  if(context.id&&!quote)return notice('Offerte niet meer gevonden.',true);
+  if(context.copyId&&!source)return notice('Oorspronkelijke offerte niet meer gevonden.',true);
+  if(quote&&quote.status&&quote.status!=='concept')return notice('Een verzonden of aanvaarde offerte kun je alleen herzien als nieuw concept.',true);
+  const draft=quote||source;
+  openModal(quote?'Offerte wijzigen · '+quote.number:source?'Offerte herzien · '+source.number:'Nieuwe offerte',`
+   <div class="quote-form">
+    <input type="hidden" id="fQuoteEditId" value="${esc(quote?.id||'')}">
+    <input type="hidden" id="fQuoteRevisionOf" value="${esc(source?.id||'')}">
+    ${quote?`<p class="notice">Je bewerkt concept ${esc(quote.number)}. Het offertenummer blijft behouden.</p>`:''}
+    ${source?`<p class="warning-box small"><strong>Nieuwe herziening van ${esc(source.number)}.</strong> Bij opslaan wordt een afzonderlijk concept met een nieuw offertenummer aangemaakt. De oorspronkelijke verzonden of aanvaarde offerte blijft ongewijzigd.</p>`:''}
+    <div class="form-grid">
+     ${select('Klant *','fClient',options(state.clients,'Kies klant',draft?.clientId||''))}
+     ${field('Omschrijving *','fTitle','text',draft?.title||'')}
+     ${field('Datum *','fDate','date',quote?.date||today())}
+    </div>
+    <div class="quote-editor-head"><div><h3>Offertelijnen</h3><p class="small muted">Alle bedragen exclusief btw. Je kunt omschrijvingen, aantallen en prijzen aanpassen en regels toevoegen of verwijderen.</p></div>
+     <button class="secondary tiny" data-action="add-line">+ Regel</button>
+    </div>
+    <div id="quoteLines" class="quote-lines-list"></div>
+    <div class="quote-total-summary"><span>Totaal excl. btw</span><strong id="quoteLiveTotal">${fmt(0)}</strong></div>
+    ${saveBtn('save-quote')}
+   </div>`);
+  for(const line of draft?.lines?.length?draft.lines:[{}])addLine(line);
+  $('#quoteLines').addEventListener('input',updateQuoteTotals);
+  updateQuoteTotals();
+ }
  if(action==='invoice'){const available=state.entries.filter(x=>!x.invoiced&&isBillable(x));let clients=[...new Set(available.map(x=>state.jobs.find(j=>j.id===x.jobId)?.clientId).filter(Boolean))].map(id=>state.clients.find(c=>c.id===id)).filter(Boolean);openModal('Factuurvoorstel uit werkbonnen',`<p class="muted small">Kies een klant. De app verzamelt uitsluitend nog niet gefactureerde werkbonregels waarvoor ‘Op factuur’ gekozen is. Interne kosten blijven in je projectnacalculatie.</p><div class="form-grid">${select('Klant *','fClient',options(clients,'Selecteer klant'))}${field('Datum','fDate','date',today())}</div><p class="warning-box small">Dit wordt alleen een concept. De definitieve btw-behandeling, factuurnummering en uitgifte beheer je in Dexxter.</p>${saveBtn('save-invoice')}`)}
- if(action==='machine'){openModal('Machine toevoegen',`<div class="form-grid">${field('Machinenaam *','fName')}${field('Categorie / type','fType')}${field('Draaiuren','fHours','number',0,'min="0" step="0.1"')}${field('Volgend onderhoud','fService','date')}</div>${saveBtn('save-machine')}`)}
- if(action==='machine-log'){openModal('Machineonderhoud / kost',`<input type="hidden" id="fMachineId" value="${esc(context.id)}"><div class="form-grid">${field('Datum','fDate','date',today())}${field('Omschrijving *','fTitle')}${field('Bedrag (€)','fCost','number',0,'min="0" step="0.01"')}</div>${saveBtn('save-machine-log')}`)}
- if(action==='machine-hours'){let m=state.machines.find(x=>x.id===context.id);openModal('Draaiuren aanpassen',`<input type="hidden" id="fMachineId" value="${esc(context.id)}">${field('Draaiuren','fHours','number',m?.hours||0,'min="0" step="0.1"')}${field('Volgend onderhoud','fService','date',m?.nextService||'')}${saveBtn('save-machine-hours')}`)}
+ if(action==='machine'){
+  const m=state.machines.find(x=>x.id===context.id);
+  openModal(m?'Machine en kostprijs wijzigen':'Nieuwe machine toevoegen',`<div class="machine-form"><input type="hidden" id="fMachineEditId" value="${esc(m?.id||'')}">
+  <h3>Machinegegevens</h3><div class="form-grid">
+  ${field('Machinenaam *','fName','text',m?.name||'')}
+  ${field('Categorie / type','fType','text',m?.type||'')}
+  <label>Rekeneenheid<select id="fMachineUnit"><option value="u">Per draaiuur</option><option value="km">Per kilometer</option></select></label>
+  </div><h3>Kostprijsberekening</h3><div class="form-grid">
+  <label>Financiering<select id="fFunding"><option value="purchase">Eigendom / afschrijving</option><option value="renting">Renting / operationele lease</option></select></label>
+  ${field('Aankoopwaarde excl. btw (€)','fPurchasePrice','number',m?.purchasePrice??0,'min="0" step="0.01"')}
+  ${field('Verwachte restwaarde (€)','fResidualValue','number',m?.residualValue??0,'min="0" step="0.01"')}
+  ${field('Economische levensduur in jaren','fUsefulYears','number',m?.usefulYears??10,'min="0.1" step="0.5"')}
+  ${field('Verwacht gebruik per jaar (u of km)','fAnnualUse','number',m?.annualUse??100,'min="1" step="1"')}
+  ${field('Vaste jaarlasten excl. btw (€)','fFixedAnnual','number',m?.fixedAnnual??0,'min="0" step="1"')}
+  ${field('Gemiddelde slijtage- en herstellingskost per uur of km (€)','fMaintenanceUnit','number',m?.maintenanceUnit??0,'min="0" step="0.01"')}
+  <label>Brandstof<select id="fFuelType"><option value="diesel">Diesel</option><option value="benzine">Benzine</option><option value="geen">Geen brandstof</option></select></label>
+  ${field('Verbruik (liter/uur of liter/100 km)','fFuelUse','number',m?.fuelUse??0,'min="0" step="0.1"')}
+  ${field('Brandstofprijs excl. btw (€ / liter)','fFuelPrice','number',m?.fuelPrice??1.50,'min="0" step="0.01"')}
+  <label class="full">Standaardtarief voor deze machine<select id="fFuelMode">
+    <option value="include">Inclusief brandstof</option>
+    <option value="exclude">Exclusief brandstof</option>
+  </select></label>
+  ${field('Jaarlijkse renting / lease (€)','fLeaseAnnual','number',m?.annualLease??0,'min="0" step="1"')}
+  ${field('Gewenste brutomarge (%)','fMachineMargin','number',Math.round((m?.margin??0.30)*100),'min="0" max="90" step="1"')}
+  </div>
+  <div class="machine-form-preview" id="machineRatePreview">Vul de gegevens in om de prijs te berekenen.</div>
+  <p class="small muted">Kies inclusief brandstof voor je volledige eigen machinekost, of exclusief wanneer brandstof afzonderlijk wordt aangerekend. Voeg brandstof niet nog eens toe aan een tarief dat ze al bevat. De tarieven zijn schattingen zonder bediener. Bij renting telt de jaarhuur in plaats van afschrijving en kapitaalkost.</p>
+  ${saveBtn('save-machine')}</div>`);
+  $('#fMachineUnit').value=m?.unit||'u';
+  $('#fFuelType').value=m?.fuelType||'diesel';
+  $('#fFunding').value=m?.funding||'purchase';
+  $('#fFuelMode').value=m?.fuelMode==='exclude'?'exclude':'include';
+  const refresh=()=>{
+   const candidate={unit:val('fMachineUnit'),purchasePrice:num('fPurchasePrice'),residualValue:num('fResidualValue'),usefulYears:num('fUsefulYears'),annualUse:num('fAnnualUse'),fixedAnnual:num('fFixedAnnual'),maintenanceUnit:num('fMaintenanceUnit'),fuelType:val('fFuelType'),fuelUse:num('fFuelUse'),fuelPrice:num('fFuelPrice'),fuelMode:val('fFuelMode'),annualLease:num('fLeaseAnnual'),funding:val('fFunding'),margin:num('fMachineMargin')/100};
+   const rate=machineRate(candidate),el=$('#machineRatePreview');
+   if(el)el.innerHTML=rate?`<div class="machine-preview-choice"><b>Standaard: ${rate.includeFuel?'incl. brandstof':'excl. brandstof'}</b><span>Intern: ${fmt(rate.internal)}/${rate.unit} · Verkoop: ${fmt(rate.sale)}/${rate.unit}</span></div>
+  <div><small>Inclusief brandstof</small><strong>Intern: ${fmt(rate.internalWithFuel)}/${rate.unit}</strong><strong>Verkoop: ${fmt(rate.saleWithFuel)}/${rate.unit}</strong></div>
+  <div><small>Exclusief brandstof</small><strong>Intern: ${fmt(rate.internalExFuel)}/${rate.unit}</strong><strong>Verkoop: ${fmt(rate.saleExFuel)}/${rate.unit}</strong></div>`:'Controleer aankoopwaarde, restwaarde, levensduur en jaarlijks gebruik.';
+  };
+  document.querySelector('.machine-form')?.addEventListener('input',refresh);
+  document.querySelector('.machine-form')?.addEventListener('change',refresh);
+  refresh();
+ }
+
 }
-function addLine(){let el=document.createElement('div');el.className='line-editor';el.innerHTML='<input class="line-desc" placeholder="Omschrijving"><input class="line-qty" type="number" value="1" min="0.01" step="0.01"><input class="line-price" type="number" value="0" min="0" step="0.01"><button class="danger tiny" data-action="remove-line" title="Verwijder">×</button>';$('#quoteLines').appendChild(el)}
+function addLine(line={}){
+ const root=$('#quoteLines');if(!root)return;
+ const el=document.createElement('div');
+ el.className='line-editor quote-line-row';
+ el.innerHTML=`<label class="quote-line-description">Omschrijving
+  <input class="line-desc" maxlength="400" value="${esc(line.title||'')}" placeholder="Werk of materiaal" autocomplete="off"></label>
+  <label>Aantal
+   <input class="line-qty" type="number" min="0.01" step="0.01" inputmode="decimal" value="${esc(line.qty??1)}"></label>
+  <label>Prijs per eenheid (€)
+   <input class="line-price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(line.price??0)}"></label>
+  <div class="quote-line-total"><small>Subtotaal</small><strong class="quote-line-subtotal">${fmt(0)}</strong></div>
+  <button type="button" class="danger tiny quote-line-remove" data-action="remove-line" title="Regel verwijderen" aria-label="Regel verwijderen">×</button>`;
+ root.appendChild(el);
+ updateQuoteTotals();
+}
+function updateQuoteTotals(){
+ const box=$('#quoteLines'),totalEl=$('#quoteLiveTotal');if(!box||!totalEl)return;
+ let total=0;
+ for(const el of box.querySelectorAll('.line-editor')){
+  const qty=Number(el.querySelector('.line-qty')?.value);
+  const price=Number(el.querySelector('.line-price')?.value);
+  const amount=Number.isFinite(qty)&&qty>0&&Number.isFinite(price)&&price>=0?Math.round(qty*price*100)/100:0;
+  const subtotal=el.querySelector('.quote-line-subtotal');if(subtotal)subtotal.textContent=fmt(amount);
+  total+=amount;
+ }
+ totalEl.textContent=fmt(Math.round(total*100)/100);
+}
 const need=(condition,msg)=>{if(!condition)throw Error(msg)};
-async function submit(kind){try{let done=false;const values={};if(kind==='event'){need(val('fTitle'),'Vul het onderwerp in.');need(val('fDate'),'Kies een datum.');if(val('fStart')&&val('fEnd'))need(val('fStart')<val('fEnd'),'Het einduur moet later zijn dan het startuur.');const editId=val('fEventId');const entry={title:val('fTitle'),date:val('fDate'),start:val('fStart'),end:val('fEnd'),clientId:val('fClient'),jobId:val('fJob'),location:val('fLocation'),note:val('fNote')};done=await commit(s=>{if(editId){const old=s.events.find(e=>e.id===editId);if(!old)throw Error('Afspraak niet gevonden');Object.assign(old,entry)}else s.events.push({id:uid(),...entry,packing:[]})});if(done){cursor=entry.date;page='calendar'}}
+async function submit(kind){try{let done=false;const values={};let feedback='';if(kind==='event'){need(val('fTitle'),'Vul het onderwerp in.');need(val('fDate'),'Kies een datum.');if(val('fStart')&&val('fEnd'))need(val('fStart')<val('fEnd'),'Het einduur moet later zijn dan het startuur.');const editId=val('fEventId');const entry={title:val('fTitle'),date:val('fDate'),start:val('fStart'),end:val('fEnd'),clientId:val('fClient'),jobId:val('fJob'),location:val('fLocation'),note:val('fNote')};done=await commit(s=>{if(editId){const old=s.events.find(e=>e.id===editId);if(!old)throw Error('Afspraak niet gevonden');Object.assign(old,entry)}else s.events.push({id:uid(),...entry,packing:[]})});if(done){cursor=entry.date;page='calendar'}}
  if(kind==='task'){need(val('fTitle')&&val('fDate'),'Vul een taak en deadline in.');const editId=val('fTaskId'),id=editId||uid(),item={title:val('fTitle'),date:val('fDate'),clientId:val('fClient'),jobId:val('fJob'),owner:val('fOwner'),priority:val('fPriority'),note:val('fNote')};done=await commit(s=>{if(editId){const t=s.tasks.find(x=>x.id===editId);if(!t)throw Error('Deadline niet gevonden');Object.assign(t,item)}else s.tasks.push({id,...item,done:false,stages:[],createdAt:new Date().toISOString()})});if(done){page='tasks';taskFilter='alles';setTimeout(()=>openTaskDetail(id),0)}}
  if(kind==='stage'){need(val('fStageTitle'),'Vul de omschrijving van de fase in.');const tid=val('stageTaskId'),sid=val('stageId');done=await commit(s=>{const st=s.tasks.find(x=>x.id===tid)?.stages?.find(x=>x.id===sid);if(!st)throw Error('Fase niet gevonden');Object.assign(st,{title:val('fStageTitle'),date:val('fStageDate'),note:val('fStageNote')})});if(done)setTimeout(()=>openTaskDetail(tid),0)}
  if(kind==='client'){need(val('fName'),'Vul een klantnaam in.');const editId=val('fClientEditId');const update={type:val('fClientType'),name:val('fName'),contactPerson:val('fContact'),vat:val('fVat').toUpperCase().replace(/\s/g,''),street:val('fStreet'),houseNumber:val('fHouse'),boxNumber:val('fBox'),postalCode:val('fPostal'),city:val('fCity'),country:val('fCountry'),phone:val('fPhone'),email:val('fEmail'),invoiceEmail:val('fInvoiceEmail'),paymentDays:val('fPaymentDays'),customerRef:val('fCustomerRef')};update.address=[update.street&&[update.street,update.houseNumber,update.boxNumber?('bus '+update.boxNumber):''].filter(Boolean).join(' '),[update.postalCode,update.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')||(state.clients.find(x=>x.id===editId)?.address||'');const newId=editId||uid();done=await commit(s=>{if(editId){const c=s.clients.find(x=>x.id===editId);if(!c)throw Error('Klant niet gevonden');Object.assign(c,update)}else s.clients.push({id:newId,notes:'',...update})});if(done){selectedClientId=newId;clientTab='details';page='clients';notice('Klantfiche opgeslagen.')}}
@@ -316,12 +862,71 @@ async function submit(kind){try{let done=false;const values={};if(kind==='event'
   if(done){if(entryEditorOrigin?.jobId===entry.jobId){selectedJobId=entry.jobId;page='jobs';jobTab=entryEditorOrigin.tab||'work';if(entry.partId)selectedSectionId=entry.partId}else{openWorkJob=entry.jobId;page='entries'}entryEditorOrigin=null}
  }
  if(kind==='article'){need(val('fName'),'Vul een artikelnaam in.');const article={name:val('fName'),kind:canonicalKind(val('fKind')),unit:val('fUnit')||'stuk',price:num('fPrice'),cost:num('fCost'),billableDefault:val('fArticleBilling')==='invoice'},editId=val('fArticleId');done=await commit(s=>{if(editId){const a=s.articles.find(x=>x.id===editId);if(!a)throw Error('Artikel niet gevonden');Object.assign(a,article)}else{s.articles.push({id:uid(),...article})}});if(done){page='articles'}}
- if(kind==='quote'){need(val('fClient')&&val('fTitle'),'Vul klant en omschrijving in.');const lines=[...document.querySelectorAll('.line-editor')].map(el=>({title:el.querySelector('.line-desc').value.trim(),qty:Number(el.querySelector('.line-qty').value),price:Number(el.querySelector('.line-price').value)})).filter(l=>l.title&&l.qty>0);need(lines.length,'Voeg minstens één geldige offertelijn toe.');done=await commit(s=>s.quotes.push({id:uid(),number:'OFF-'+(s.quotes.length+1).toString().padStart(4,'0'),clientId:val('fClient'),title:val('fTitle'),date:val('fDate'),lines,status:'concept',total:lines.reduce((x,l)=>x+l.qty*l.price,0)}))}
+ if(kind==='quote'){
+  const editId=val('fQuoteEditId'),revisionOf=val('fQuoteRevisionOf');
+  const clientId=val('fClient'),title=val('fTitle'),date=val('fDate');
+  need(state.clients.some(client=>client.id===clientId),'Kies een bestaande klant voor deze offerte.');
+  need(title.length>=2&&title.length<=300,'Vul een offerteomschrijving in van 2 tot 300 tekens.');
+  need(/^\d{4}-\d{2}-\d{2}$/.test(date)&&dateString(new Date(date+'T12:00:00'))===date,'Kies een geldige offertedatum.');
+  need(!(editId&&revisionOf),'Een bestaande offerte en een nieuwe herziening kunnen niet tegelijk opgeslagen worden.');
+  const rows=[...document.querySelectorAll('#quoteLines .line-editor')];
+  need(rows.length>0,'Voeg minstens één offertelijn toe.');
+  const lines=rows.map((row,index)=>{
+   const title=row.querySelector('.line-desc')?.value.trim()||'';
+   const qtyText=row.querySelector('.line-qty')?.value.trim()||'';
+   const priceText=row.querySelector('.line-price')?.value.trim()||'';
+   const qty=Number(qtyText),price=Number(priceText);
+   const label='Regel '+(index+1)+': ';
+   need(title.length>0&&title.length<=400,label+'vul een omschrijving in (max. 400 tekens).');
+   need(qtyText!==''&&Number.isFinite(qty)&&qty>0&&qty<=1000000,label+'vul een geldig aantal groter dan nul in.');
+   need(priceText!==''&&Number.isFinite(price)&&price>=0&&price<=10000000,label+'vul een geldige prijs in (nul is toegelaten).');
+   need(Math.abs(price*100-Math.round(price*100))<1e-7,label+'gebruik maximaal 2 decimalen voor de eenheidsprijs.');
+   return {title,qty,price:Math.round(price*100)/100};
+  });
+  const total=quoteTotal({lines});
+  need(Number.isFinite(total)&&total>=0&&total<=1000000000,'Het totaalbedrag is ongeldig of te groot.');
+  const update={clientId,title,date,lines,total};
+  done=await commit(current=>{
+   if(editId){
+    const original=current.quotes.find(q=>q.id===editId);
+    if(!original)throw Error('Offerte niet meer gevonden.');
+    if(original.status&&original.status!=='concept')throw Error('Deze offerte is al verzonden of aanvaard. Maak een herziening in plaats van het origineel te wijzigen.');
+    Object.assign(original,update,{updatedAt:new Date().toISOString()});
+   }else{
+    if(revisionOf&&!current.quotes.some(q=>q.id===revisionOf))throw Error('De oorspronkelijke offerte bestaat niet meer.');
+    current.quotes.push({
+     id:uid(),number:nextQuoteNumber(current.quotes),...update,status:'concept',
+     ...(revisionOf?{revisionOf}:{}),createdAt:new Date().toISOString()
+    });
+   }
+  });
+  if(done){page='quotes';feedback=editId?'Offerte aangepast. De wijzigingen zijn opgeslagen.':revisionOf?'Nieuwe concept-herziening opgeslagen. De vorige offerte blijft behouden.':'Nieuwe offerte opgeslagen.';}
+ }
  if(kind==='invoice'){const c=val('fClient');need(c,'Selecteer een klant met open werkbonnen.');const jobIds=new Set(state.jobs.filter(j=>j.clientId===c).map(j=>j.id));const rows=state.entries.filter(e=>jobIds.has(e.jobId)&&!e.invoiced&&isBillable(e));need(rows.length,'Geen factureerbare werkbonregels voor deze klant. Interne kosten worden niet opgenomen.');const newId=uid();done=await commit(s=>{s.invoices.push({id:newId,number:'CONCEPT-'+(s.invoices.length+1).toString().padStart(4,'0'),clientId:c,date:val('fDate'),entryIds:rows.map(e=>e.id),total:rows.reduce((v,e)=>v+entryTotal(e),0),status:'concept'});s.entries.forEach(e=>{if(rows.some(r=>r.id===e.id))e.invoiced=true})})}
- if(kind==='machine'){need(val('fName'),'Vul een machinenaam in.');done=await commit(s=>s.machines.push({id:uid(),name:val('fName'),type:val('fType'),hours:num('fHours'),nextService:val('fService')}))}
- if(kind==='machine-log'){need(val('fTitle'),'Vul een omschrijving in.');done=await commit(s=>s.machineLogs.push({id:uid(),machineId:val('fMachineId'),date:val('fDate'),title:val('fTitle'),cost:num('fCost')}))}
- if(kind==='machine-hours'){done=await commit(s=>{const m=s.machines.find(x=>x.id===val('fMachineId'));m.hours=num('fHours');m.nextService=val('fService')})}
- if(done){closeModal();render();notice('Opgeslagen'+(mode==='demo'?' in deze browser.': ' in de online database.'))}}
+ if(kind==='machine'){
+  need(val('fName'),'Vul een machinenaam in.');
+  const editId=val('fMachineEditId'),data={
+   name:val('fName'),type:val('fType'),unit:val('fMachineUnit'),
+   purchasePrice:num('fPurchasePrice'),residualValue:num('fResidualValue'),usefulYears:num('fUsefulYears'),
+   annualUse:num('fAnnualUse'),fixedAnnual:num('fFixedAnnual'),maintenanceUnit:num('fMaintenanceUnit'),
+   fuelType:val('fFuelType'),fuelUse:num('fFuelUse'),fuelPrice:num('fFuelPrice'),fuelMode:val('fFuelMode'),
+   funding:val('fFunding'),annualLease:num('fLeaseAnnual'),
+   margin:num('fMachineMargin')/100,assumptions:false
+  };
+  need(['u','km'].includes(data.unit),'Kies een geldige eenheid.');
+  need(['include','exclude'].includes(data.fuelMode),'Kies inclusief of exclusief brandstof.');
+  need(data.annualUse>0&&data.fixedAnnual>=0&&data.maintenanceUnit>=0&&data.fuelUse>=0&&data.fuelPrice>=0,'Vul geldige jaarlijkse gebruiks- en kostencijfers in.');
+  need(data.margin>=0&&data.margin<.95,'Brutomarge moet tussen 0 en 94% liggen.');
+  if(data.funding==='renting')need(data.annualLease>0,'Vul de totale jaarlijkse renting-/leasekost in.');
+  else need(data.purchasePrice>0&&data.residualValue>=0&&data.residualValue<=data.purchasePrice&&data.usefulYears>0,'Controleer aankoopprijs, restwaarde en economische levensduur.');
+  need(machineRate(data),'De machineprijs kon niet worden berekend. Controleer je gegevens.');
+  done=await commit(s=>{
+   if(editId){const m=s.machines.find(x=>x.id===editId);if(!m)throw Error('Machine niet gevonden');Object.assign(m,data);}
+   else s.machines.push({id:uid(),...data});
+  });
+ }
+
+ if(done){closeModal();render();notice(feedback||'Opgeslagen'+(mode==='demo'?' in deze browser.': ' in de online database.'))}}
  catch(e){notice(e.message,true)}}
 function printDoc(title,header,rows,total){let w=window.open('','_blank');if(!w){notice('Sta pop-ups toe voor het afdrukken.',true);return}let html=`<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:13px Arial;color:#243b2c;padding:35px}h1{color:#184832}table{width:100%;border-collapse:collapse;margin:22px 0}th,td{border-bottom:1px solid #ddd;padding:10px;text-align:left}td:last-child,th:last-child{text-align:right}.foot{margin-top:30px;color:#777}</style></head><body><h1>SEMPER VIRIDI</h1><h2>${esc(title)}</h2>${header}<table><thead><tr><th>Omschrijving</th><th>Aantal</th><th>Prijs</th><th>Totaal</th></tr></thead><tbody>${rows.map(l=>`<tr><td>${esc(l.title)}</td><td>${esc(l.qty)}</td><td>${fmt(l.price)}</td><td>${fmt(l.qty*l.price)}</td></tr>`).join('')}</tbody></table><h3>Totaal excl. btw: ${fmt(total)}</h3><p class="foot">Conceptdocument · definitieve btw-behandeling en uitgifte controleren in Dexxter.</p></body></html>`;w.document.write(html);w.document.close();w.focus();setTimeout(()=>w.print(),350)}
 function invoiceProposal(i){const c=state.clients.find(x=>x.id===i.clientId),rows=i.entryIds.map(id=>state.entries.find(e=>e.id===id)).filter(e=>e&&isBillable(e));return {id:i.id,ref:i.number,client:c?.name||'',address:c?.address||'',vat:c?.vat||'',date:i.date,note:'Concept voor controle in Dexxter',lines:rows.map(e=>({date:e.date,description:e.title,quantity:e.qty,unitPrice:e.price}))}}
@@ -331,6 +936,183 @@ async function showDispatches(){if(mode!=='online')return notice('Niet beschikba
 function downloadBackup(){const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),state},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='semper-viridi-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 async function importBackup(file){try{const j=JSON.parse(await file.text());need(j.state&&Array.isArray(j.state.clients)&&Array.isArray(j.state.events),'Ongeldige Semper Viridi back-up.');if(!confirm('Dit vervangt alle huidige gegevens. Heb je eerst een back-up gemaakt?'))return;await commit(s=>{for(const k of Object.keys(initState()))s[k]=j.state[k]??initState()[k]});notice('Back-up geïmporteerd.')}catch(e){notice(e.message,true)}}
 async function action(name,btn){const id=btn.dataset.id;
+ if(name==='mobile-menu'){toggleMobileMenu();return}
+ if(name==='edit-machine'){makeForm('machine',{id});return}
+ if(name==='delete-machine'){
+  const machine=state.machines.find(m=>m.id===id);
+  if(!machine)return notice('Machine niet gevonden.',true);
+  if(state.entries.some(e=>e.machineId===id))return notice('Deze machine heeft gekoppelde werkbonnen. Verwijderen is geblokkeerd om je werfgegevens te beschermen.',true);
+  const logs=state.machineLogs.filter(l=>l.machineId===id).length;
+  if(!confirm('Machine “'+machine.name+'” definitief verwijderen?'+(logs?' Ook '+logs+' oude historische registraties worden verwijderd.':'')+' Dit kan niet worden teruggedraaid.'))return;
+  const ok=await commit(s=>{
+   if(s.entries.some(e=>e.machineId===id))throw Error('Machine is gekoppeld aan een werkbon.');
+   s.machines=s.machines.filter(m=>m.id!==id);
+   s.machineLogs=s.machineLogs.filter(l=>l.machineId!==id);
+  });
+  if(ok)notice('Machine verwijderd uit het machinepark.');return
+ }
+
+ if(name==='seed-machines'){
+  const known=new Set(state.machines.map(m=>String(m.name||'').toLocaleLowerCase('nl-BE').replace(/[^a-z0-9]/g,'')));
+  const additions=machineRatePresets.filter(m=>!known.has(m.name.toLocaleLowerCase('nl-BE').replace(/[^a-z0-9]/g,'')));
+  if(!additions.length)return notice('Alle negen opgegeven machines staan al in je machinepark.');
+  if(!confirm(additions.length+' machines toevoegen op basis van je opgegeven bedragen? De andere kosten en jaarlijkse gebruiksuren zijn voorlopige aannames. Bestaande machinefiches blijven ongewijzigd.'))return;
+  const ok=await commit(s=>{
+   const existing=new Set(s.machines.map(m=>String(m.name||'').toLocaleLowerCase('nl-BE').replace(/[^a-z0-9]/g,'')));
+   for(const preset of machineRatePresets){const key=preset.name.toLocaleLowerCase('nl-BE').replace(/[^a-z0-9]/g,'');if(!existing.has(key)){s.machines.push({id:uid(),...preset});existing.add(key)}}
+  });
+  if(ok)notice(additions.length+' machinefiches toegevoegd. Controleer per machine de jaarlijkse uren/km en de echte kosten.');
+  return
+ }
+
+ if(name==='job-prep'){openJobPrep(id,btn.dataset.event||'');return}
+ if(name==='prep-open-job'){closeModal();selectedJobId=id;selectedSectionId=null;jobTab='parts';page='jobs';render();if(window.innerWidth<=767)window.scrollTo(0,0);return}
+ if(name==='prep-day-close'){openDayClose(id,btn.dataset.date||today());return}
+ if(name==='prep-work-entry'){makeForm('entry',{id});return}
+ if(name==='prep-toggle'){
+  const source=btn.dataset.source,partId=btn.dataset.part,itemId=btn.dataset.item;
+  await commit(s=>{
+   const job=s.jobs.find(j=>j.id===id);if(!job)throw Error('Werf niet gevonden.');
+   const list=source==='part'?job.parts?.find(p=>p.id===partId)?.packing:source==='job'?job.packing:null;
+   if(!Array.isArray(list))throw Error('De materiaallijst bestaat niet meer.');
+   const item=list.find(x=>x.id===itemId);if(!item)throw Error('Dit materiaal bestaat niet meer.');
+   item.done=!item.done;
+  });
+  refreshPrepView(btn);return
+ }
+ if(name==='prep-add'){
+  const title=val('prepNewItem');if(!title||title.length>120)return notice('Vul materiaal in (maximaal 120 tekens).',true);
+  const added=await commit(s=>{
+   const job=s.jobs.find(j=>j.id===id);if(!job)throw Error('Werf niet gevonden.');
+   job.packing??=[];
+   if(job.packing.some(x=>x.title.trim().toLocaleLowerCase('nl-BE')===title.toLocaleLowerCase('nl-BE')))throw Error('Dit materiaal staat al op de algemene werflijst.');
+   job.packing.push({id:uid(),title,done:false});
+  });
+  if(added){refreshPrepView(btn);notice('Materiaal toegevoegd aan de werflijst.')}return
+ }
+ if(name==='prep-add-pack'){
+  const pack=materialPacks().find(x=>x.id===val('prepPackSelect'));
+  if(!pack)return notice('Kies eerst een bestaand materiaalpakket.',true);
+  let added=0;
+  const ok=await commit(s=>{
+   const job=s.jobs.find(j=>j.id===id);if(!job)throw Error('Werf niet gevonden.');
+   job.packing??=[];
+   const existing=new Set([...job.packing,...(job.parts||[]).flatMap(p=>p.packing||[])].map(x=>x.title.trim().toLocaleLowerCase('nl-BE')));
+   for(const name of pack.items){const title=String(name).trim(),key=title.toLocaleLowerCase('nl-BE');if(title&&!existing.has(key)){job.packing.push({id:uid(),title,done:false});existing.add(key);added++}}
+  });
+  if(ok){refreshPrepView(btn);notice(added?added+' materialen toegevoegd.':'Alle materialen staan al op je werflijst.')}return
+ }
+ if(name==='prep-reset'){
+  if(!confirm('Nieuwe laadronde starten? Alle afgevinkte materialen op deze werf worden opnieuw niet-afgevinkt. De lijst zelf blijft bewaard.'))return;
+  const ok=await commit(s=>{
+   const job=s.jobs.find(j=>j.id===id);if(!job)throw Error('Werf niet gevonden.');
+   for(const item of job.packing||[])item.done=false;
+   for(const part of job.parts||[])for(const item of part.packing||[])item.done=false;
+   const evt=s.events.find(e=>e.id===btn.dataset.event&&e.jobId===id);
+   if(evt)for(const item of evt.packing||[])item.done=false;
+  });
+  if(ok){refreshPrepView(btn);notice('Nieuwe laadronde gestart. De checklist is terug leeg.')}return
+ }
+ if(name==='prep-copy'){
+  const job=state.jobs.find(j=>j.id===id);if(!job)return;
+  const groups=[['Algemeen',job.packing||[]],...(job.parts||[]).filter(p=>(p.packing||[]).length).map(p=>[p.name,p.packing])];
+  const event=state.events.find(e=>e.id===btn.dataset.event&&e.jobId===id);if(event&&(event.packing||[]).length)groups.push(['Extra voor afspraak',event.packing]);
+  const lines=[job.title,job.address||'',event?'Afspraak: '+niceDate(event.date):'',
+   ...groups.flatMap(([label,items])=>['',label,...items.map(x=>`${x.done?'☑':'☐'} ${x.title}`)])].filter(Boolean).join('\n');
+  try{await navigator.clipboard.writeText(lines);notice('Meeneemlijst gekopieerd.')}
+  catch(e){openModal('Kopieer meeneemlijst',`<textarea rows="14" readonly>${esc(lines)}</textarea>`)}
+  return
+ }
+
+
+ if(name==='team-manage'){openTeamManager();return}
+ if(name==='team-add'){
+  const added=await saveNewEmployee(val('teamNewName'),val('teamNewHourlyCost'));
+  if(added){openTeamManager();notice(added+' toegevoegd aan de medewerkerslijst.')}
+  return
+ }
+ if(name==='day-add-employee'){
+  const added=await saveNewEmployee(val('dayNewEmployeeName'),val('dayNewEmployeeHourlyCost'));
+  if(added){
+   refreshDayEmployeeOptions(added);
+   const input=$('#dayNewEmployeeName');if(input)input.value='';
+   updateDayHoursTotal();
+   notice(added+' opgeslagen en geselecteerd.');
+  }
+  return
+ }
+ if(name==='team-edit'){openTeamRename(btn.dataset.name||'');return}
+ if(name==='team-save-rename'){
+  const old=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(val('teamOldName')));
+  const name=cleanEmployeeName(val('teamRenameName'));
+  if(!old)return notice('Oorspronkelijke medewerker niet meer gevonden.',true);
+  let cost;
+  try{cost=employeeCostFromInput(val('teamRenameHourlyCost'))}catch(e){return notice(e.message,true)}
+  const error=employeeNameError(name);
+  if(error)return notice(error,true);
+  if(employeeKey(name)!==employeeKey(old)&&knownTeamMembers().some(n=>employeeKey(n)===employeeKey(name)))return notice('Een andere medewerker heeft deze naam al.',true);
+  const saved=await commit(s=>{
+   const index=s.settings.teamMembers?.findIndex(n=>employeeKey(n)===employeeKey(old))??-1;
+   if(index<0)throw Error('Medewerker niet gevonden.');
+   if(s.settings.teamMembers.some((n,i)=>i!==index&&employeeKey(n)===employeeKey(name)))throw Error('Deze naam bestaat al.');
+   s.settings.teamMembers[index]=name;
+   s.settings.employeeHourlyCosts??={};
+   delete s.settings.employeeHourlyCosts[employeeKey(old)];
+   s.settings.employeeHourlyCosts[employeeKey(name)]=cost;
+   for(const entry of s.entries||[])if(canonicalKind(entry.kind)==='hours'&&employeeKey(entry.worker)===employeeKey(old))entry.worker=name;
+  });
+  if(saved){
+   if(hoursWorkerKey===employeeKey(old))hoursWorkerKey=employeeKey(name);
+   openTeamManager();notice('Naam aangepast; bestaande uren zijn behouden onder de nieuwe naam.');
+  }
+  return
+ }
+ if(name==='team-remove'){
+  const person=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(btn.dataset.name));
+  if(!person)return notice('Medewerker niet meer gevonden.',true);
+  if(!confirm('Medewerker “'+person+'” uit de keuzelijst verwijderen? Eerder geregistreerde uren blijven behouden.'))return;
+  const saved=await commit(s=>{
+   s.settings.teamMembers=(s.settings.teamMembers||[]).filter(n=>employeeKey(n)!==employeeKey(person));
+   if(s.settings.employeeHourlyCosts)delete s.settings.employeeHourlyCosts[employeeKey(person)];
+  });
+  if(saved){openTeamManager();notice('Medewerker uit de keuzelijst verwijderd. Bestaande uren blijven behouden.')}
+  return
+ }
+ if(name==='team-assign-legacy'){
+  const person=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(val('teamLegacyTarget')));
+  if(!person)return notice('Kies eerst de medewerker aan wie de oude uren toebehoren.',true);
+  const previous=teamLegacyHours();
+  if(!previous.length)return notice('Er zijn geen oude uren meer om toe te wijzen.',true);
+  if(!confirm(previous.length+' oude urenregistraties aan “'+person+'” toewijzen? Dit wijzigt de persoonsnaam op die bestaande urenregels, niet de uren of bedragen.'))return;
+  const saved=await commit(s=>{
+   for(const entry of s.entries||[])if(canonicalKind(entry.kind)==='hours'&&employeeKey(entry.worker)==='ikzelf')entry.worker=person;
+   if(Array.isArray(s.settings.teamMembers))s.settings.teamMembers=s.settings.teamMembers.filter(n=>employeeKey(n)!=='ikzelf');
+  });
+  if(saved){hoursWorkerKey=employeeKey(person);openTeamManager();notice(previous.length+' oude urenregistraties toegewezen aan '+person+'.')}
+  return
+ }
+
+ if(name==='day-close'){openDayClose();return}
+ if(name==='add-day-person'){$('#dayPersonRows')?.insertAdjacentHTML('beforeend',dayPersonRow());return}
+ if(name==='remove-day-person'){btn.closest('.day-person-row')?.remove();updateDayHoursTotal();return}
+ if(name==='save-day-close'){await saveDayClose();return}
+ if(name==='hours-month-nav'){
+  const shift=Number(btn.dataset.shift);
+  if(![-1,1].includes(shift))return;
+  hoursMonth=hoursMonthShift(hoursMonth,shift);hoursWorkerKey=null;page='hours';render();return
+ }
+ if(name==='hours-current-month'){hoursMonth=today().slice(0,7);hoursWorkerKey=null;page='hours';render();return}
+ if(name==='hours-worker'){
+  const key=btn.dataset.worker;
+  if(!hoursMonthlyData(hoursMonth).people.some(person=>person.key===key))return;
+  hoursWorkerKey=hoursWorkerKey===key?null:key;page='hours';render();return
+ }
+ if(name==='hours-open-job'){
+  if(!state.jobs.some(job=>job.id===id))return notice('Werf niet meer gevonden.',true);
+  selectedJobId=id;jobTab='work';page='jobs';render();
+  if(window.innerWidth<=767)window.scrollTo(0,0);return
+ }
+ if(name==='close-mobile-menu'){closeMobileMenu();return}
  if(name==='open-client'){selectedClientId=id;clientTab='details';clientSearch='';page='clients';render();return}
  if(name==='edit-client'){makeForm('client',{id});return}
  if(name==='client-tab'){clientTab=btn.dataset.tab;render();return}
@@ -363,7 +1145,7 @@ async function action(name,btn){const id=btn.dataset.id;
  if(name==='manage-packs'){packsModal();return}
  if(name==='confirm-pack'){const name=val('packName'),items=val('packItems').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);if(!name||!items.length)return notice('Geef het pakket een naam en minstens één materiaal.',true);if(await commit(s=>{s.settings.materialPacks??=[];s.settings.materialPacks.push({id:uid(),name,items})})){packsModal();notice('Eigen pakket opgeslagen.')}return}
  if(name==='remove-custom-pack'){if(!confirm('Dit eigen pakket verwijderen? Reeds toegevoegde meeneemlijsten blijven behouden.'))return;if(await commit(s=>{s.settings.materialPacks=(s.settings.materialPacks||[]).filter(x=>x.id!==id)}))packsModal();return}
- if(['quick','task','client','job','entry','article','quote','invoice','machine','machine-log','machine-hours'].includes(name)){makeForm(name,{date:btn.dataset.date,time:btn.dataset.time,id});return}
+ if(['quick','task','client','job','entry','article','quote','invoice','machine'].includes(name)){makeForm(name,{date:btn.dataset.date,time:btn.dataset.time,id});return}
  if(name==='task-filter'){taskFilter=btn.dataset.filter;render();return}
  if(name==='edit-task'){makeForm('task',{editId:id});return}
  if(name==='edit-stage'){openStageEditor(id,btn.dataset.item);return}
@@ -381,7 +1163,7 @@ async function action(name,btn){const id=btn.dataset.id;
  if(name==='delete-event'){if(!confirm('Afspraak definitief verwijderen?'))return;const ok=await commit(s=>{s.events=s.events.filter(e=>e.id!==id)});if(ok)closeModal();return}
  if(name==='save-event-notes'){const note=val('detailNotes');const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);if(event)event.note=note});if(ok){openEventDetail(id);notice('Notities bewaard.')}return}
  if(name==='add-packing'){const title=val('packingNew');if(!title)return notice('Vul eerst het materiaal in.',true);const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);if(!event)throw Error('Afspraak niet gevonden');(event.packing??=[]).push({id:uid(),title,done:false})});if(ok){openEventDetail(id);notice('Toegevoegd aan de meeneemlijst.')}return}
- if(name==='toggle-packing'){const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);const item=(event?.packing||[]).find(x=>x.id===btn.dataset.item);if(!item)throw Error('Materiaal niet gevonden');item.done=!item.done});if(ok)openEventDetail(id);return}
+ if(name==='toggle-packing'){const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);const item=(event?.packing||[]).find(x=>x.id===btn.dataset.item);if(!item)throw Error('Materiaal niet gevonden');item.done=!item.done});if(ok){const evt=state.events.find(e=>e.id===id);if(btn.dataset.return==='prep'&&evt?.jobId)openJobPrep(evt.jobId,id);else openEventDetail(id)}return}
  if(name==='delete-packing'){const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);if(!event)throw Error('Afspraak niet gevonden');event.packing=(event.packing||[]).filter(x=>x.id!==btn.dataset.item)});if(ok)openEventDetail(id);return}
  if(name==='packing-template'){const template=['Werkhandschoenen','Meetlint','EHBO-set','Veiligheidsbril','Afvalzakken'];const ok=await commit(s=>{const event=s.events.find(e=>e.id===id);if(!event)throw Error('Afspraak niet gevonden');event.packing??=[];for(const title of template){if(!event.packing.some(x=>x.title.toLowerCase()===title.toLowerCase()))event.packing.push({id:uid(),title,done:false})}});if(ok)openEventDetail(id);return}
  if(name==='toggle-job'){openWorkJob=openWorkJob===id?null:id;render();return}
@@ -397,8 +1179,8 @@ async function action(name,btn){const id=btn.dataset.id;
  if(name==='cal-week'||name==='cal-month'){view=name.slice(4);render();return}
  if(name==='cal-today'){cursor=today();render();return}
  if(name==='cal-next'||name==='cal-prev'){const step=name==='cal-next'?1:-1;cursor=view==='week'?nextDate(cursor,7*step):(()=>{let d=new Date(cursor+'T12:00:00');d.setDate(1);d.setMonth(d.getMonth()+step);return dateString(d)})();render();return}
- if(name==='add-line'){addLine();return}
- if(name==='remove-line'){btn.closest('.line-editor')?.remove();return}
+ if(name==='add-line'){addLine();$('#quoteLines .line-editor:last-child .line-desc')?.focus();return}
+ if(name==='remove-line'){btn.closest('.line-editor')?.remove();updateQuoteTotals();return}
  if(name==='done-task'){openTaskDetail(id);return}
  if(name==='delete'){const type=btn.dataset.type;if(type==='clients'&&(state.jobs.some(x=>x.clientId===id)||state.quotes.some(x=>x.clientId===id)||state.invoices.some(x=>x.clientId===id)||state.events.some(x=>x.clientId===id))){notice('Deze klant heeft gekoppelde dossiers. Verwijderen is geblokkeerd om gegevensverlies te voorkomen.',true);return}if(type==='jobs'&&(state.entries.some(x=>x.jobId===id)||state.events.some(x=>x.jobId===id)||state.tasks.some(x=>x.jobId===id))){notice('Deze werf heeft werkbonnen of afspraken. Verwijderen is geblokkeerd.',true);return}if(type==='entries'){
   const entry=state.entries.find(e=>e.id===id);
@@ -412,7 +1194,29 @@ async function action(name,btn){const id=btn.dataset.id;
  }
  if(!confirm('Dit item verwijderen?'))return;await commit(s=>{s[type]=s[type].filter(x=>x.id!==id)});return}
  if(name==='job-status'){await commit(s=>{const j=s.jobs.find(x=>x.id===id);j.status=j.status==='Gepland'?'Bezig':j.status==='Bezig'?'Afgerond':'Gepland'});return}
- if(name==='quote-status'){await commit(s=>{const q=s.quotes.find(x=>x.id===id);q.status=q.status==='concept'?'sent':q.status==='sent'?'accepted':'concept'});return}
+ if(name==='quote-status'){
+  const quote=state.quotes.find(q=>q.id===id);
+  if(!quote)return notice('Offerte niet gevonden.',true);
+  if(quote.status==='accepted')return notice('Een aanvaarde offerte blijft bewaard. Gebruik Herzien voor een nieuw voorstel.',true);
+  const next=quote.status==='sent'?'accepted':'sent';
+  const ok=await commit(s=>{
+   const draft=s.quotes.find(q=>q.id===id);if(!draft)throw Error('Offerte niet gevonden.');
+   if(draft.status==='accepted')throw Error('Aanvaarde offertes kunnen niet opnieuw concept worden.');
+   draft.status=next;
+  });
+  if(ok)notice(next==='sent'?'Offerte als verzonden gemarkeerd.':'Offerte als aanvaard gemarkeerd.');
+  return
+}
+ if(name==='edit-quote'){makeForm('quote',{id});return}
+ if(name==='revise-quote'){
+  const source=state.quotes.find(q=>q.id===id);
+  if(!source)return notice('Offerte niet gevonden.',true);
+  if(source.status==='concept'||!source.status){makeForm('quote',{id});return}
+  const draft=state.quotes.find(q=>q.revisionOf===id&&(!q.status||q.status==='concept'));
+  if(draft){makeForm('quote',{id:draft.id});notice('Bestaande concept-herziening geopend.');}
+  else makeForm('quote',{copyId:id});
+  return
+ }
  if(name==='quote-job'){let q=state.quotes.find(x=>x.id===id);if(!q)return;const newId=uid();const ok=await commit(s=>{s.jobs.push({id:newId,title:q.title,clientId:q.clientId,address:'',budget:quoteTotal(q),status:'Gepland',sourceQuoteId:id})});if(ok){selectedJobId=newId;jobTab='overview';page='jobs';render();notice('Werf aangemaakt op basis van offerte.')}return}
  if(name==='print-quote'){const q=state.quotes.find(x=>x.id===id);printDoc('Offertevoorstel '+q.number,`<p>${esc(clientName(q.clientId))} · ${niceDate(q.date)}</p>`,q.lines,quoteTotal(q));return}
  if(name==='print-invoice'){const i=state.invoices.find(x=>x.id===id);const p=invoiceProposal(i);printDoc('CONCEPT '+i.number,`<p>${esc(p.client)} · ${niceDate(p.date)}<br>${esc(p.address)}</p>`,p.lines.map(l=>({title:l.description,qty:l.quantity,price:l.unitPrice})),p.lines.reduce((a,l)=>a+l.quantity*l.unitPrice,0));return}
@@ -432,12 +1236,17 @@ async function action(name,btn){const id=btn.dataset.id;
  if(name==='clear-examples'){await clearExamples();return}
  if(name==='reload'){if(mode==='online'){try{await loadRemote();render();notice('Online gegevens bijgewerkt.')}catch(e){notice(e.message,true)}}else{demo();notice('Demogegevens opnieuw geladen.')}return}
  if(name==='dispatches'){await showDispatches();return}
- if(name==='logout'){clearSession();state=initState();mode='demo';$('#app').classList.add('hidden');$('#login').classList.remove('hidden');return}
+ if(name==='logout'){closeMobileMenu();clearSession();state=initState();mode='demo';$('#app').classList.add('hidden');$('#login').classList.remove('hidden');return}
 }
-document.addEventListener('input',e=>{if(e.target.id==='clientSearch'){clientSearch=e.target.value;const cursor=e.target.selectionStart;render();const el=$('#clientSearch');el?.focus();el?.setSelectionRange(cursor,cursor)}});
-document.addEventListener('click',async e=>{const btn=e.target.closest('[data-page],[data-action]');if(!btn)return;if(btn.dataset.page){page=btn.dataset.page;render();return}if(btn.dataset.action){e.preventDefault();await action(btn.dataset.action,btn)}});
-document.addEventListener('change',e=>{if(e.target.id==='importFile'&&e.target.files?.[0])importBackup(e.target.files[0])});
+document.addEventListener('input',e=>{if(e.target.closest('.day-person-row'))updateDayHoursTotal();if(e.target.id==='clientSearch'){clientSearch=e.target.value;const cursor=e.target.selectionStart;render();const el=$('#clientSearch');el?.focus();el?.setSelectionRange(cursor,cursor)}});
+document.addEventListener('click',async e=>{const btn=e.target.closest('[data-page],[data-action]');if(!btn)return;if(btn.dataset.page){closeMobileMenu();page=btn.dataset.page;render();if(window.innerWidth<=767)window.scrollTo(0,0);return}if(btn.dataset.action){e.preventDefault();await action(btn.dataset.action,btn)}});
+document.addEventListener('change',e=>{
+ if(e.target.closest('.day-person-row')&&e.target.classList.contains('day-person-name'))updateDayHoursTotal();
+ if(e.target.id==='importFile'&&e.target.files?.[0])importBackup(e.target.files[0]);
+});
 $('#loginBtn').addEventListener('click',login);$('#demoBtn').addEventListener('click',demo);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMobileMenu()});
+window.addEventListener('resize',()=>{if(window.innerWidth>767)closeMobileMenu()});
 start();
 
 
