@@ -266,7 +266,7 @@ function jobPackingUi(job,eventId='',place='prep'){
   ${counts.total?`<div class="progress" aria-label="Klaar om te vertrekken"><span style="width:${Math.round(100*counts.done/counts.total)}%"></span></div>${counts.done===counts.total?'<p class="prep-ready">✓ Alles afgevinkt voor vertrek</p>':''}`:'<p class="small muted">Er staat nog niets op de werflijst. Voeg hieronder een standaardpakket of materiaal toe.</p>'}
   <div class="prep-groups">${general}${partGroups}</div>
   <div class="prep-editor"><label>Extra materiaal voor deze werf<input id="prepNewItem" maxlength="120" placeholder="Bijv. 2 kruiwagens of 12 zakken potgrond"></label><button class="secondary" data-action="prep-add" ${data}>+ Toevoegen</button></div>
-  <div class="prep-editor"><label>Standaard materiaalpakket<select id="prepPackSelect">${packOptions}</select></label><button class="secondary" data-action="prep-add-pack" ${data}>+ Pakket</button></div>
+  <div class="prep-editor"><label>Standaard materiaalpakket<select id="prepPackSelect"><option value="">Kies een pakket…</option>${packOptions}</select></label><button class="secondary" data-action="prep-add-pack" ${data}>+ Pakket</button></div>
   <div class="toolbar prep-bottom-actions"><button class="ghost tiny" data-action="prep-copy" ${data}>Lijst kopiëren</button>${counts.total?`<button class="ghost tiny" data-action="prep-reset" ${data}>Nieuwe laadronde</button>`:''}</div>
   <p class="small muted">De werflijst blijft bewaard voor volgende afspraken. Kies ‘Nieuwe laadronde’ om alles opnieuw uit te vinken. Afvinken registreert geen materiaalverbruik of factuurkosten.</p></section>`;
 }
@@ -279,7 +279,7 @@ function openJobPrep(jobId,eventId=''){
  const eventPacking=(event?.packing||[]),ready=eventPacking.filter(x=>x.done).length;
  openModal('Vertrek naar de werf',`<div class="prep-workflow">
   <div class="detail-meta"><strong>${esc(job.title)}</strong><span>${esc(clientName(job.clientId))}</span><span>${esc(job.address||event?.location||'Adres niet ingevuld')}</span>${event?`<span>📅 ${niceDate(event.date)}${event.start?' · '+esc(event.start):''} — ${esc(event.title)}</span>`:''}</div>
-  <div class="prep-shortcuts"><button class="primary" data-action="prep-open-job" data-id="${esc(job.id)}">Open werf</button><button class="secondary" data-action="prep-day-close" data-id="${esc(job.id)}" data-date="${esc(date)}">Dag afsluiten</button></div>
+  <div class="prep-shortcuts"><button class="primary" data-action="prep-open-job" data-id="${esc(job.id)}">Open werf</button><button class="secondary" data-action="prep-work-entry" data-id="${esc(job.id)}">+ Werkbon</button><button class="secondary" data-action="prep-day-close" data-id="${esc(job.id)}" data-date="${esc(date)}">Dag afsluiten</button></div>
   ${jobPackingUi(job,event?.id||'','prep')}
   ${event&&eventPacking.length?`<section class="prep-panel"><div class="section-head"><h3>Extra voor deze afspraak</h3><span class="pill">${ready}/${eventPacking.length} klaar</span></div>${eventPacking.map(x=>`<div class="packing-row"><label class="packing-check"><input type="checkbox" data-action="toggle-packing" data-id="${esc(event.id)}" data-item="${esc(x.id)}" data-return="prep" ${x.done?'checked':''}><span class="${x.done?'strike':''}">${esc(x.title)}</span></label></div>`).join('')}</section>`:''}
   ${event?`<button class="secondary wide" data-action="open-event" data-id="${esc(event.id)}">Bekijk afspraak en extra materialen</button>`:''}
@@ -496,6 +496,7 @@ async function action(name,btn){const id=btn.dataset.id;
  if(name==='job-prep'){openJobPrep(id,btn.dataset.event||'');return}
  if(name==='prep-open-job'){closeModal();selectedJobId=id;selectedSectionId=null;jobTab='parts';page='jobs';render();if(window.innerWidth<=767)window.scrollTo(0,0);return}
  if(name==='prep-day-close'){openDayClose(id,btn.dataset.date||today());return}
+ if(name==='prep-work-entry'){makeForm('entry',{id});return}
  if(name==='prep-toggle'){
   const source=btn.dataset.source,partId=btn.dataset.part,itemId=btn.dataset.item;
   await commit(s=>{
