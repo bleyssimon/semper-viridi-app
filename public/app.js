@@ -159,9 +159,166 @@ const partOptions=(jobId,selected='')=>`<option value="">Algemeen / geen werfdee
 const field=(label,id,type='text',value='',extra='')=>`<label>${label}<input id="${id}" type="${type}" value="${esc(value)}" ${extra}></label>`;
 const select=(label,id,opts)=>`<label>${label}<select id="${id}">${opts}</select></label>`;
 const val=id=>$('#'+id)?.value.trim()||'';const num=id=>Number($('#'+id)?.value)||0;
-function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO')}
+// Finance is derived from the saved work orders and document records, not from estimated cash receipts.
+let financeMonth=today().slice(0,7),financeView='month',financeProjectOrder='revenue';
+const financeMonths=['Jan','Feb','Mrt','Apr','Mei','Jun','Jul','Aug','Sep','Okt','Nov','Dec'];
+const financeUnits={garden:'Tuinwerken',nursery:'Kwekerij',unassigned:'Nog niet ingedeeld'};
+const financeKinds={hours:'Arbeid',machine:'Machinegebruik',materials:'Materialen / overige',plants:'Plantgoed'};
+const financeCash=n=>Number.isFinite(Number(n))?Number(n):0;
+const financeRound=n=>Math.round((n+Number.EPSILON)*100)/100;
+const financePct=n=>Number.isFinite(n)?new Intl.NumberFormat('nl-BE',{maximumFractionDigits:1}).format(n)+'%':'—';
+const financeQty=n=>new Intl.NumberFormat('nl-BE',{maximumFractionDigits:2}).format(n);
+const financeValidDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(new Date(d+'T12:00:00').getTime())&&dateString(new Date(d+'T12:00:00'))===d;
+function financeShiftMonth(month,offset){
+ const d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+offset);return dateString(d).slice(0,7);
+}
+function financePeriod(month=financeMonth,view=financeView){
+ const year=month.slice(0,4),prefix=view==='year'?year:month,previous=view==='year'?String(Number(year)-1):financeShiftMonth(month,-1);
+ return {year,prefix,previous,label:view==='year'?year:new Intl.DateTimeFormat('nl-BE',{month:'long',year:'numeric'}).format(new Date(month+'-01T12:00:00'))};
+}
+function financeInvoiceIndex(s){
+ const byEntry=new Map();
+ for(const invoice of s.invoices||[])for(const id of invoice.entryIds||[]){if(!byEntry.has(id)||byEntry.get(id).status==='concept')byEntry.set(id,invoice);}
+ return byEntry;
+}
+function financeEntryStatus(e,byEntry){
+ if(!isBillable(e))return 'internal';
+ const invoice=byEntry.get(e.id);
+ if(invoice)return invoice.status==='concept'?'draft':invoice.status==='accepted'?'submitted':invoice.status==='final'?'final':'other';
+ return e.invoiced?'other':'open';
+}
+function financeEmpty(){
+ return {revenue:0,cost:0,contribution:0,margin:null,open:0,draft:0,submitted:0,final:0,other:0,hours:0,billableHours:0,count:0};
+}
+function financeAdd(a,e,index){
+ const revenue=financeCash(entryTotal(e)),cost=financeCash(entryCost(e)),status=financeEntryStatus(e,index);
+ a.revenue+=revenue;a.cost+=cost;a.count++;
+ if(status!=='internal')a[status]+=revenue;
+ if(canonicalKind(e.kind)==='hours'){a.hours+=financeCash(e.qty);if(isBillable(e))a.billableHours+=financeCash(e.qty);}
+ return a;
+}
+function financeFinish(a){
+ for(const k of ['revenue','cost','open','draft','submitted','final','other'])a[k]=financeRound(a[k]);
+ a.contribution=financeRound(a.revenue-a.cost);a.margin=a.revenue>0?a.contribution/a.revenue*100:null;
+ return a;
+}
+function financeSum(rows,index){return financeFinish(rows.reduce((a,e)=>financeAdd(a,e,index),financeEmpty()));}
+function financeGrouped(rows,index,key,label){
+ const groups=new Map();
+ for(const e of rows){const k=key(e);if(!groups.has(k))groups.set(k,{key:k,label:label(e),...financeEmpty()});financeAdd(groups.get(k),e,index);}
+ return [...groups.values()].map(financeFinish);
+}
+function financeBusinessUnit(job){return job?.businessUnit==='garden'||job?.businessUnit==='nursery'?job.businessUnit:'unassigned';}
+function financeData(s,month=financeMonth,view=financeView){
+ const p=financePeriod(month,view),index=financeInvoiceIndex(s),jobsById=new Map((s.jobs||[]).map(j=>[j.id,j])),machinesById=new Map((s.machines||[]).map(m=>[m.id,m]));
+ const all=(s.entries||[]).filter(e=>financeValidDate(e.date)),rows=all.filter(e=>e.date.startsWith(p.prefix)),previousRows=all.filter(e=>e.date.startsWith(p.previous)),yearRows=all.filter(e=>e.date.startsWith(p.year));
+ const total=financeSum(rows,index),previous=financeSum(previousRows,index),yearTotal=financeSum(yearRows,index);
+ const byKind=financeGrouped(rows,index,e=>canonicalKind(e.kind),e=>financeKinds[canonicalKind(e.kind)]||'Overige');
+ const byUnit=financeGrouped(rows,index,e=>financeBusinessUnit(jobsById.get(e.jobId)),e=>financeUnits[financeBusinessUnit(jobsById.get(e.jobId))]);
+ const byJob=financeGrouped(rows,index,e=>e.jobId||'',e=>jobsById.get(e.jobId)?.title||'Zonder gekoppelde werf').map(g=>({...g,job:jobsById.get(g.key),unit:financeBusinessUnit(jobsById.get(g.key))}));
+ const byWorker=financeGrouped(rows.filter(e=>canonicalKind(e.kind)==='hours'),index,e=>String(e.worker||'').trim().toLocaleLowerCase('nl-BE'),e=>String(e.worker||'').trim()||'Niet toegewezen');
+ const machineRows=rows.filter(e=>canonicalKind(e.kind)==='machine');
+ const byMachine=financeGrouped(machineRows,index,e=>(e.machineId?'id:'+e.machineId:'title:'+String(e.title||''))+'|'+(e.machineUnit==='km'?'km':'u'),e=>machinesById.get(e.machineId)?.name||e.title||'Onbekende machine');
+ const machineQty=new Map();for(const e of machineRows){const k=(e.machineId?'id:'+e.machineId:'title:'+String(e.title||''))+'|'+(e.machineUnit==='km'?'km':'u');machineQty.set(k,(machineQty.get(k)||0)+financeCash(e.qty));}
+ for(const g of byMachine){g.quantity=machineQty.get(g.key)||0;g.unit=g.key.endsWith('|km')?'km':'u';}
+ const monthly=financeMonths.map((label,i)=>{const prefix=p.year+'-'+String(i+1).padStart(2,'0');return {label,prefix,...financeSum(yearRows.filter(e=>e.date.startsWith(prefix)),index)};});
+ const qTotals={draft:{count:0,total:0},sent:{count:0,total:0},accepted:{count:0,total:0}};
+ const openQuotes={count:0,total:0};
+ for(const q of s.quotes||[]){const status=q.status||'concept',value=financeCash(quoteTotal(q));if(status==='concept'||status==='sent'){openQuotes.count++;openQuotes.total+=value;}
+  if(!financeValidDate(q.date)||!q.date.startsWith(p.prefix))continue;
+  const bucket=status==='concept'?qTotals.draft:status==='sent'?qTotals.sent:status==='accepted'?qTotals.accepted:null;if(bucket){bucket.count++;bucket.total+=value;}
+ }
+ const proposalTotals={draft:{count:0,total:0},submitted:{count:0,total:0},other:{count:0,total:0}};
+ for(const i of s.invoices||[]){if(!financeValidDate(i.date)||!i.date.startsWith(p.prefix))continue;const bucket=i.status==='concept'?proposalTotals.draft:i.status==='accepted'?proposalTotals.submitted:proposalTotals.other;bucket.count++;bucket.total+=financeCash(i.total);}
+ const warnings={missingDate:(s.entries||[]).length-all.length,missingCost:rows.filter(e=>e.cost===undefined||e.cost===null||e.cost==='').length,unassigned:rows.filter(e=>financeBusinessUnit(jobsById.get(e.jobId))==='unassigned').length,missingJob:rows.filter(e=>!jobsById.has(e.jobId)).length,unknownInvoice:rows.filter(e=>isBillable(e)&&e.invoiced&&!index.has(e.id)).length};
+ return {p,index,rows,total,previous,yearTotal,byKind,byUnit,byJob,byWorker,byMachine,monthly,qTotals,openQuotes,proposalTotals,warnings,allOpen:financeSum(all,index).open};
+}
+function financeChange(value,previous,positiveGood=true){
+ if(!previous)return '<span class="fin-muted">Geen vergelijkingsbasis</span>';
+ const delta=financeRound(value-previous),rate=(delta/Math.abs(previous))*100,good=positiveGood?delta>=0:delta<=0;
+ return `<span class="${delta===0?'fin-muted':good?'fin-positive':'fin-negative'}">${delta>0?'+':''}${financePct(rate)} t.o.v. vorige periode</span>`;
+}
+function financeMetric(label,value,sub='',cls=''){
+ return `<div class="fin-metric ${cls}"><span class="fin-label">${esc(label)}</span><strong>${esc(value)}</strong><small>${sub}</small></div>`;
+}
+function financeTable(headers,rows,empty='Geen registraties in deze periode.'){
+ return `<div class="fin-table-wrap"><table class="fin-table"><thead><tr>${headers.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.join(''):`<tr><td colspan="${headers.length}" class="fin-muted">${esc(empty)}</td></tr>`}</tbody></table></div>`;
+}
+function financeResultClass(value){return value<0?'fin-negative':value>0?'fin-positive':'';}
+function financeMoneyCell(n,cls=''){return `<td class="fin-number ${cls}">${fmt(n)}</td>`;}
+function financeTarget(year){const raw=state.settings?.financeAnnualTargets?.[year],n=Number(raw);return Number.isFinite(n)&&n>0?n:0;}
+function financeBar(value,max,cls){return `<span class="fin-bar-track"><span class="fin-bar-fill ${cls}" style="width:${max>0?Math.max(0,Math.min(100,value/max*100)):0}%"></span></span>`;}
+function financial(){
+ const d=financeData(state),{p,total,previous,yearTotal}=d,viewYear=financeView==='year',target=financeTarget(p.year),targetPct=target?yearTotal.revenue/target*100:0;
+ const activeMonth=financeMonth.slice(0,7),currentPeriod=financeView==='year'?today().slice(0,4):today().slice(0,7),isCurrent=p.prefix===currentPeriod;
+ const periodLabel=esc(p.label),max=Math.max(0,...d.monthly.map(m=>Math.max(m.revenue,m.cost)));
+ const years=[...new Set([Number(today().slice(0,4))-1,Number(today().slice(0,4)),Number(today().slice(0,4))+1,Number(p.year),...((state.entries||[]).concat(state.quotes||[],state.invoices||[])).filter(e=>financeValidDate(e.date)).map(e=>Number(e.date.slice(0,4)))])].sort((a,b)=>b-a);
+ const sortedJobs=[...d.byJob].sort((a,b)=>financeProjectOrder==='contribution'?b.contribution-a.contribution:financeProjectOrder==='loss'?a.contribution-b.contribution:b.revenue-a.revenue);
+ const sortRevenue=groups=>[...groups].sort((a,b)=>b.revenue-a.revenue);
+ const projectRows=sortedJobs.map(g=>`<tr><td><strong>${esc(g.label)}</strong><small>${esc(g.job?clientName(g.job.clientId):'Geen werf')}</small></td><td>${esc(financeUnits[g.unit])}</td>${financeMoneyCell(g.revenue)}${financeMoneyCell(g.cost)}${financeMoneyCell(g.contribution,financeResultClass(g.contribution))}<td class="fin-number">${financePct(g.margin)}</td>${financeMoneyCell(g.open)}<td>${g.job?`<div class="toolbar"><button class="secondary tiny" data-action="finance-open-job" data-id="${esc(g.key)}">Werf</button><button class="ghost tiny" data-action="finance-unit" data-id="${esc(g.key)}">Bedrijfstak</button></div>`:'—'}</td></tr>`);
+ const workerRows=sortRevenue(d.byWorker).map(g=>`<tr><td><strong>${esc(g.label)}</strong></td><td class="fin-number">${financeQty(g.hours)} u</td><td class="fin-number">${financeQty(g.billableHours)} u</td>${financeMoneyCell(g.revenue)}${financeMoneyCell(g.cost)}${financeMoneyCell(g.contribution,financeResultClass(g.contribution))}</tr>`);
+ const machineRows=sortRevenue(d.byMachine).map(g=>`<tr><td><strong>${esc(g.label)}</strong></td><td class="fin-number">${financeQty(g.quantity)} ${g.unit}</td>${financeMoneyCell(g.revenue)}${financeMoneyCell(g.cost)}${financeMoneyCell(g.contribution,financeResultClass(g.contribution))}</tr>`);
+ const segmentRows=Object.entries(financeUnits).map(([key,label])=>{const g=d.byUnit.find(x=>x.key===key)||financeEmpty();return `<tr><td><strong>${esc(label)}</strong></td>${financeMoneyCell(g.revenue)}${financeMoneyCell(g.cost)}${financeMoneyCell(g.contribution,financeResultClass(g.contribution))}<td class="fin-number">${total.revenue>0?financePct(g.revenue/total.revenue*100):'—'}</td></tr>`;});
+ const maxCost=Math.max(0,...d.byKind.map(g=>g.cost));
+ const warnings=[];if(d.warnings.missingDate)warnings.push(d.warnings.missingDate+' werkbonregels zonder geldige datum (niet in periodecijfers)');
+ if(d.warnings.missingCost)warnings.push(d.warnings.missingCost+' regels zonder expliciete kostprijs (arbeid gebruikt het standaardtarief; overige kosten kunnen ontbreken)');
+ if(d.warnings.unassigned)warnings.push(d.warnings.unassigned+' regels nog niet aan een bedrijfstak gekoppeld');
+ if(d.warnings.missingJob)warnings.push(d.warnings.missingJob+' regels zonder gekoppelde werf');
+ if(d.warnings.unknownInvoice)warnings.push(d.warnings.unknownInvoice+' regels met facturatiemarkering maar zonder gekoppeld voorstel');
+ return `<div class="fin-dashboard">
+  <section class="card fin-header"><div><span class="eyebrow">SEMPER VIRIDI · BEDRIJFSBEHEER</span><h2>Financieel dashboard</h2><p class="small muted">Van geregistreerd werk naar resultaat. Alle bedragen excl. btw.</p></div><button class="secondary" data-action="finance-export">Exporteer werkbonnen (CSV)</button>
+  <div class="fin-filter"><div class="fin-tabs"><button class="${!viewYear?'primary':'secondary'}" data-action="finance-view" data-view="month" aria-pressed="${!viewYear}">Per maand</button><button class="${viewYear?'primary':'secondary'}" data-action="finance-view" data-view="year" aria-pressed="${viewYear}">Per jaar</button></div><div class="fin-period"><button class="secondary" data-action="finance-prev" aria-label="Vorige periode">‹</button>${viewYear?`<label class="fin-period-label">Jaar<select id="financePeriodYear">${years.map(y=>`<option value="${y}" ${String(y)===p.year?'selected':''}>${y}</option>`).join('')}</select></label>`:`<label class="fin-period-label">Maand<input type="month" id="financePeriodMonth" value="${esc(activeMonth)}"></label>`}<button class="secondary" data-action="finance-next" aria-label="Volgende periode">›</button><button class="ghost" data-action="finance-current">Vandaag</button></div></div></section>
+  <div class="fin-heading"><h3>Resultaat · ${periodLabel}</h3><span class="small muted">${total.count} werkbonregels${isCurrent?' · lopende periode':''}</span></div>
+  <div class="fin-kpis">
+   ${financeMetric('Geregistreerde omzet',fmt(total.revenue),financeChange(total.revenue,previous.revenue),'fin-kpi-main')}
+   ${financeMetric('Directe projectkosten',fmt(total.cost),financeChange(total.cost,previous.cost,false))}
+   ${financeMetric('Projectbijdrage',fmt(total.contribution),financeChange(total.contribution,previous.contribution),'fin-kpi-result '+financeResultClass(total.contribution))}
+   ${financeMetric('Directe marge',financePct(total.margin),'Bijdrage ÷ omzet')}
+   ${financeMetric('Nog niet in factuurvoorstel',fmt(total.open),'Factureerbare werkbonnen')}
+   ${financeMetric('Arbeidsuren',financeQty(total.hours)+' u',financeQty(total.billableHours)+' u factureerbaar')}
+  </div>
+  <p class="fin-foot">Projectbijdrage is geen nettowinst: algemene bedrijfskosten, belastingen en niet-geregistreerde kosten zijn niet automatisch opgenomen. Vergelijking met de volledige vorige ${viewYear?'jaarperiode':'maand'}${isCurrent?'; de lopende periode kan nog onvolledig zijn':''}.</p>
+  <div class="fin-split"><section class="card fin-section"><div class="fin-section-head"><div><h3>Omzet & directe kosten</h3><p class="small muted">Alle maanden van ${esc(p.year)} · klik op een maand voor details.</p></div><span class="fin-legend"><span class="fin-dot fin-revenue"></span> Omzet <span class="fin-dot fin-cost"></span> Kosten</span></div><div class="fin-trend">${d.monthly.map(m=>`<button class="fin-trend-row ${!viewYear&&m.prefix===activeMonth?'fin-selected':''}" data-action="finance-month" data-month="${esc(m.prefix)}" aria-label="${esc(m.label+' '+p.year+', omzet '+fmt(m.revenue)+', kosten '+fmt(m.cost))}"><span class="fin-month">${m.label}</span><span class="fin-bar-pair">${financeBar(m.revenue,max,'fin-revenue')}${financeBar(m.cost,max,'fin-cost')}</span><span class="fin-trend-values"><strong>${fmt(m.revenue)}</strong><small>${fmt(m.cost)}</small></span></button>`).join('')}</div><div class="fin-year-total"><span>Geregistreerd in ${esc(p.year)}</span><strong>${fmt(yearTotal.revenue)}</strong></div></section>
+  <div class="fin-side"><section class="card fin-section"><div class="fin-section-head"><h3>Jaaromzetdoel · ${esc(p.year)}</h3><button class="ghost tiny" data-action="finance-goal">Instellen</button></div>${target?`<strong class="fin-big">${financePct(targetPct)}</strong><p>${fmt(yearTotal.revenue)} / ${fmt(target)}</p>${financeBar(yearTotal.revenue,target,'fin-revenue')}<p class="small muted">${yearTotal.revenue>=target?'Doel bereikt!':fmt(target-yearTotal.revenue)+' resterend tot je doel'}</p>`:'<p class="small muted">Stel zelf je omzetdoel per jaar in om de voortgang te volgen.</p>'}</section>
+  <section class="card fin-section"><h3>Directe kosten per categorie</h3><p class="small muted">${periodLabel}</p>${Object.entries(financeKinds).map(([key,label])=>{const g=d.byKind.find(x=>x.key===key)||financeEmpty();return `<div class="fin-cost-item"><div><span>${label}</span><strong>${fmt(g.cost)}</strong></div>${financeBar(g.cost,maxCost,'fin-cost')}</div>`}).join('')}<p class="small muted">Oud machinegebruik dat als materiaal is geregistreerd, staat nog bij materialen.</p></section></div></div>
+  <section class="card fin-section"><div class="fin-section-head"><div><h3>Facturatie & offertes</h3><p class="small muted">Documentdatum binnen ${periodLabel}; werkbonstatus op dit moment.</p></div></div><div class="fin-doc-grid"><div><h4>Werkbonnen · huidige status</h4><div class="fin-doc-row"><span>Nog geen voorstel</span><strong>${fmt(total.open)}</strong></div><div class="fin-doc-row"><span>In concept</span><strong>${fmt(total.draft)}</strong></div><div class="fin-doc-row"><span>Aangeboden aan Dexxter</span><strong>${fmt(total.submitted)}</strong></div>${total.final||total.other?`<div class="fin-doc-row"><span>Overige / definitieve markering</span><strong>${fmt(total.final+total.other)}</strong></div>`:''}<div class="fin-doc-row fin-doc-total"><span>Nog geen voorstel · alle gedateerde werkbonnen</span><strong>${fmt(d.allOpen)}</strong></div><button class="secondary tiny" data-page="entries">Naar werkbonnen</button></div><div><h4>Factuurvoorstellen · documentdatum</h4>${[['Concept',d.proposalTotals.draft],['Aangeboden aan Dexxter',d.proposalTotals.submitted],['Overige status',d.proposalTotals.other]].map(([label,g])=>`<div class="fin-doc-row"><span>${label} <small>(${g.count})</small></span><strong>${fmt(g.total)}</strong></div>`).join('')}<button class="secondary tiny" data-page="invoices">Naar facturatie</button></div><div><h4>Offertes · documentdatum</h4>${[['Concept',d.qTotals.draft],['Verzonden',d.qTotals.sent],['Aanvaard',d.qTotals.accepted]].map(([label,g])=>`<div class="fin-doc-row"><span>${label} <small>(${g.count})</small></span><strong>${fmt(g.total)}</strong></div>`).join('')}<div class="fin-doc-row fin-doc-total"><span>Open offertes · alle periodes (${d.openQuotes.count})</span><strong>${fmt(d.openQuotes.total)}</strong></div><button class="secondary tiny" data-page="quotes">Naar offertes</button></div></div><p class="fin-foot">Offertes en factuurvoorstellen zijn geen extra omzet boven op de werkbonnen. Definitief gefactureerde en betaalde bedragen worden niet automatisch opgehaald uit Dexxter.</p></section>
+  <section class="card fin-section"><div class="fin-section-head"><div><h3>Omzet per bedrijfstak</h3><p class="small muted">Tuinwerken tegenover kwekerij. Koppel bestaande werven via de knop Bedrijfstak hieronder.</p></div></div>${financeTable(['Bedrijfstak','Omzet','Kosten','Bijdrage','Aandeel omzet'],segmentRows)}</section>
+  <section class="card fin-section"><div class="fin-section-head"><div><h3>Resultaat per werf</h3><p class="small muted">Geregistreerde prestaties binnen de gekozen periode.</p></div><label class="fin-sort">Sorteren<select id="financeProjectOrder"><option value="revenue" ${financeProjectOrder==='revenue'?'selected':''}>Hoogste omzet</option><option value="contribution" ${financeProjectOrder==='contribution'?'selected':''}>Hoogste bijdrage</option><option value="loss" ${financeProjectOrder==='loss'?'selected':''}>Laagste bijdrage</option></select></label></div>${financeTable(['Werf / klant','Bedrijfstak','Omzet','Kosten','Bijdrage','Marge','Nog geen voorstel','Acties'],projectRows)}</section>
+  <div class="fin-detail-grid"><section class="card fin-section"><h3>Arbeid per medewerker</h3><p class="small muted">Alleen geregistreerde arbeidsregels. Machinegebruik telt niet als arbeidsuren.</p>${financeTable(['Medewerker','Uren','Factureerbaar','Omzet','Kosten','Bijdrage'],workerRows)}</section><section class="card fin-section"><h3>Resultaat per machine</h3><p class="small muted">Opgeslagen tarieven op de werkbon, per uur of km. Zonder afzonderlijke arbeidsuren.</p>${financeTable(['Machine','Gebruik','Omzet','Kosten','Bijdrage'],machineRows,'Nog geen machinegebruik geregistreerd.')}</section></div>
+  ${warnings.length?`<section class="card fin-section fin-data-warning"><h3>Controle van je cijfers</h3><ul>${warnings.map(w=>`<li>${esc(w)}</li>`).join('')}</ul><p class="small muted">Werk ontbrekende gegevens bij voor een betrouwbaarder financieel overzicht.</p></section>`:'<section class="card fin-section"><h3>Controle van je cijfers</h3><p class="small muted">Geen ontbrekende datums, kostprijzen of bedrijfstakken gevonden voor de bovenstaande controles.</p></section>'}
+ </div>`;
+}
+function financeExport(){
+ const d=financeData(state),status={internal:'Alleen intern',open:'Nog geen voorstel',draft:'In concept',submitted:'Aangeboden aan Dexxter',final:'Definitieve markering',other:'Overige status'};
+ const textCell=v=>{let t=String(v??'');if(/^\s*[=+\-@]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';};
+ const numberCell=v=>String(financeCash(v)).replace('.',',');
+ const head=['Datum','Werf','Klant','Bedrijfstak','Type','Omschrijving','Medewerker','Aantal','Eenheid','Omzet excl. btw','Directe kost','Projectbijdrage','Facturatiestatus'].map(textCell).join(';');
+ const lines=d.rows.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(e=>{const job=state.jobs.find(j=>j.id===e.jobId),kind=canonicalKind(e.kind),revenue=financeCash(entryTotal(e)),cost=financeCash(entryCost(e));return [e.date,job?.title||'',job?clientName(job.clientId):'',financeUnits[financeBusinessUnit(job)],financeKinds[kind]||kind,e.title,e.worker].map(textCell).concat([numberCell(e.qty),textCell(kind==='hours'?'u':kind==='machine'?(e.machineUnit==='km'?'km':'u'):''),numberCell(revenue),numberCell(cost),numberCell(financeRound(revenue-cost)),textCell(status[financeEntryStatus(e,d.index)])]).join(';');});
+ const blob=new Blob(['\uFEFF'+[head,...lines].join('\r\n')],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='semper-viridi-financieel-'+d.p.prefix+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notice('Werkbongegevens van deze periode geëxporteerd.');
+}
+async function financeAction(name,btn){
+ if(name==='finance-view'){financeView=btn.dataset.view==='year'?'year':'month';render();return;}
+ if(name==='finance-prev'||name==='finance-next'){financeMonth=financeShiftMonth(financeMonth,(name==='finance-prev'?-1:1)*(financeView==='year'?12:1));render();return;}
+ if(name==='finance-current'){financeMonth=today().slice(0,7);render();return;}
+ if(name==='finance-month'){if(/^\d{4}-(0[1-9]|1[0-2])$/.test(btn.dataset.month||'')){financeMonth=btn.dataset.month;financeView='month';render();}return;}
+ if(name==='finance-export'){financeExport();return;}
+ if(name==='finance-open-job'){if(!state.jobs.some(j=>j.id===btn.dataset.id))return notice('Werf niet gevonden.',true);selectedJobId=btn.dataset.id;jobTab='finance';page='jobs';render();return;}
+ if(name==='finance-goal'){const year=financePeriod().year;openModal('Jaaromzetdoel · '+year,`<input type="hidden" id="financeGoalYear" value="${esc(year)}">${field('Omzetdoel excl. btw (€)','financeGoalValue','number',financeTarget(year)||'','min="0" step="1"')}<p class="small muted">Een leeg veld of 0 verwijdert alleen het doel. De werkelijke cijfers blijven ongewijzigd.</p>${saveBtn('finance-save-goal')}`);return;}
+ if(name==='finance-save-goal'){const year=val('financeGoalYear'),raw=val('financeGoalValue'),n=raw===''?0:Number(raw);if(!/^\d{4}$/.test(year)||!Number.isFinite(n)||n<0||n>1e12)return notice('Vul een geldig omzetdoel in.',true);
+  const ok=await commit(s=>{s.settings.financeAnnualTargets??={};if(n===0)delete s.settings.financeAnnualTargets[year];else s.settings.financeAnnualTargets[year]=financeRound(n);});if(ok){closeModal();notice('Jaaromzetdoel opgeslagen.');}return;}
+ if(name==='finance-unit'){const job=state.jobs.find(j=>j.id===btn.dataset.id);if(!job)return notice('Werf niet gevonden.',true);openModal('Bedrijfstak · '+job.title,`<input type="hidden" id="financeJobId" value="${esc(job.id)}"><label>Bedrijfstak<select id="financeJobUnit">${Object.entries(financeUnits).map(([k,l])=>`<option value="${k}" ${financeBusinessUnit(job)===k?'selected':''}>${esc(l)}</option>`).join('')}</select></label><p class="small muted">Alle werkbonnen van deze werf tellen mee in de gekozen bedrijfstak.</p>${saveBtn('finance-save-unit')}`);return;}
+ if(name==='finance-save-unit'){const id=val('financeJobId'),unit=val('financeJobUnit');if(!Object.hasOwn(financeUnits,unit))return notice('Kies een geldige bedrijfstak.',true);const ok=await commit(s=>{const j=s.jobs.find(x=>x.id===id);if(!j)throw Error('Werf niet gevonden.');j.businessUnit=unit;});if(ok){closeModal();notice('Bedrijfstak opgeslagen.');}return;}
+}
+document.addEventListener('change',e=>{
+ const el=e.target;
+ if(el?.id==='financePeriodMonth'&&/^\d{4}-(0[1-9]|1[0-2])$/.test(el.value)){financeMonth=el.value;render();}
+ if(el?.id==='financePeriodYear'&&/^\d{4}$/.test(el.value)){financeMonth=el.value+financeMonth.slice(4);render();}
+ if(el?.id==='financeProjectOrder'&&['revenue','contribution','loss'].includes(el.value)){financeProjectOrder=el.value;render();}
+});
+
+function nav(){let links=[['dashboard','▦','Overzicht'],['calendar','▤','Agenda'],['tasks','✓','Taken & deadlines'],['clients','◈','Klanten'],['jobs','▧','Werven'],['entries','◷','Werkbonnen'],['articles','▤','Artikelen & prijzen'],['quotes','≡','Offertes'],['invoices','€','Facturatie'],['financial','▥','Financieel dashboard'],['machines','⚙','Machines'],['portal','↗','Klantenportaal'],['settings','⚙','Instellingen']];$('#nav').innerHTML=links.map(([id,ico,name])=>`<button class="nav-btn ${page===id?'active':''}" data-page="${id}"><span>${ico}</span>${name}</button>`).join('');$('#pageTitle').textContent=links.find(x=>x[0]===page)?.[2]||'Overzicht';$('#crumb').textContent='SEMPER VIRIDI / '+(mode==='online'?'ONLINE':'DEMO')}
 const card=(inner)=>`<section class="card">${inner}</section>`;
-function render(){try{nav();$('#content').innerHTML=({dashboard,calendar,tasks,clients,jobs,entries,articles,quotes,invoices,machines,portal,settings})[page]()}catch(error){console.error('Scherm kon niet worden geladen:',error);$('#content').innerHTML=`<section class="card"><h2>Dit onderdeel kon niet geladen worden</h2><p>${esc(error?.message||'Onbekende fout')}</p><button class="secondary" data-page="dashboard">Terug naar overzicht</button></section>`;notice('Er is een fout opgetreden bij het laden van dit onderdeel.',true)}}
+function render(){try{nav();$('#content').innerHTML=({dashboard,calendar,tasks,clients,jobs,entries,articles,quotes,invoices,financial,machines,portal,settings})[page]()}catch(error){console.error('Scherm kon niet worden geladen:',error);$('#content').innerHTML=`<section class="card"><h2>Dit onderdeel kon niet geladen worden</h2><p>${esc(error?.message||'Onbekende fout')}</p><button class="secondary" data-page="dashboard">Terug naar overzicht</button></section>`;notice('Er is een fout opgetreden bij het laden van dit onderdeel.',true)}}
 const dateRows=(start,n)=>Array.from({length:n},(_,i)=>nextDate(start,i));
 function itemEvents(date){return [...state.events.filter(e=>e.date===date).map(e=>({...e,kind:'event'})),...state.tasks.filter(t=>t.date===date&&!t.done).map(t=>({...t,kind:'deadline'}))].sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'))}
 function eventChip(e){let cl=e.kind==='deadline'?'deadline':e.jobId?'job':'';const checklist=(e.packing||[]),ready=checklist.filter(x=>x.done).length;return `<button type="button" class="event-chip ${cl}" ${e.kind==='deadline'?`data-action="open-task"`:`data-action="open-event"`} data-id="${esc(e.id)}" title="Open ${esc(e.title)}">${e.start?esc(e.start)+' · ':''}${esc(e.title)}${checklist.length?` <span class="packing-count">☑ ${ready}/${checklist.length}</span>`:''}</button>`}
@@ -430,6 +587,7 @@ async function showDispatches(){if(mode!=='online')return notice('Niet beschikba
 function downloadBackup(){const blob=new Blob([JSON.stringify({exportedAt:new Date().toISOString(),state},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='semper-viridi-backup-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000)}
 async function importBackup(file){try{const j=JSON.parse(await file.text());need(j.state&&Array.isArray(j.state.clients)&&Array.isArray(j.state.events),'Ongeldige Semper Viridi back-up.');if(!confirm('Dit vervangt alle huidige gegevens. Heb je eerst een back-up gemaakt?'))return;await commit(s=>{for(const k of Object.keys(initState()))s[k]=j.state[k]??initState()[k]});notice('Back-up geïmporteerd.')}catch(e){notice(e.message,true)}}
 async function action(name,btn){const id=btn.dataset.id;
+ if(name.startsWith('finance-'))return financeAction(name,btn);
  if(name==='open-client'){selectedClientId=id;clientTab='details';clientSearch='';page='clients';render();return}
  if(name==='edit-client'){makeForm('client',{id});return}
  if(name==='client-tab'){clientTab=btn.dataset.tab;render();return}
