@@ -180,3 +180,135 @@
   .mobile-nav-btn{min-height:49px;gap:3px}
   .mobile-nav-btn span{font-size:21px}
 }
+
+
+/* v3.12: deadline-first dashboard and day closing, desktop & iOS */
+.top-day-close{white-space:nowrap;min-height:43px;box-shadow:0 2px 6px #1c6b3f1b}
+.top-quick-appointment{white-space:nowrap;min-height:43px}
+.home-command{
+ display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+ padding:17px 20px;margin-bottom:14px;
+ background:#eef5ee;border:1px solid #d5e5d7;border-radius:14px;
+}
+.home-command h2{margin:2px 0 3px;color:#164b34;font-size:23px}
+.home-command p{margin:0}
+.home-command-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.home-command-actions button{min-height:42px}
+.home-layout{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start;gap:15px}
+.home-aside{display:grid;gap:14px;min-width:0}
+.home-deadlines,.home-schedule{padding:18px 20px}
+.home-deadlines .section-head p{margin:3px 0 0}
+.home-deadline-list{display:grid;gap:0}
+.home-deadline{
+ width:100%;display:flex;align-items:center;gap:13px;
+ padding:14px 5px;text-align:left;background:transparent;color:var(--ink);
+ border:0;border-bottom:1px solid #e6ede7;min-width:0;
+}
+.home-deadline:hover{background:#f7faf6}
+.home-deadline-date{
+ flex:0 0 82px;text-align:center;border-radius:8px;
+ padding:6px 5px;font-size:11px;font-weight:750;
+ background:#ecf2e9;color:#386b4d;
+}
+.home-deadline-date.late{background:#fbe7e2;color:#983b30}
+.home-deadline-date.today-due{background:#fff0d6;color:#81551c}
+.home-deadline-body{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.home-deadline-body strong{font-size:14px;overflow-wrap:anywhere}
+.home-deadline-body small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.home-deadline-arrow{font-size:22px;color:#94a99a}
+.home-panel-foot{display:flex;justify-content:flex-end;margin-top:12px}
+.home-empty-success{padding:20px 10px;color:#2c7050}
+.home-schedule-day{padding:12px 0;border-bottom:1px solid #e8eee8}
+.home-schedule-day:last-child{border-bottom:0}
+.home-schedule-title{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:7px}
+.home-schedule-title strong{font-size:14px}
+.home-schedule-event{
+ display:flex;gap:10px;align-items:flex-start;width:100%;border:0;
+ background:#f4f8f3;border-radius:8px;padding:9px 10px;margin:6px 0;
+ text-align:left;color:#1c4631;min-width:0;
+}
+.home-schedule-event span{flex:0 0 45px;font-size:12px;color:#63826e}
+.home-schedule-event strong{font-size:13px;overflow-wrap:anywhere}
+.home-schedule-event:hover{background:#e8f1e7}
+.home-no-events{margin:6px 0 0}
+.home-hours{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.home-hours h3{margin:0 0 5px}
+.home-hours-total{font:600 27px Georgia,serif;color:#194e35}
+.home-hours-total small{font:500 12px system-ui,sans-serif;color:var(--muted)}
+.hours-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin:15px 0}
+.hours-total{display:flex;align-items:center;gap:10px}
+.hours-total strong{font-size:19px;color:var(--dark)}
+.hours-total span{font-size:12px;color:var(--muted)}
+.hours-person-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:15px}
+.hours-person{display:flex;flex-direction:column;gap:4px;padding:15px 18px}
+.hours-person span{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.hours-person strong{font:600 24px Georgia,serif;color:var(--dark)}
+.hours-person strong small{font:500 12px system-ui,sans-serif;color:var(--muted)}
+.hours-detail{padding:18px 20px}
+.hours-entry{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #edf1ec}
+.hours-entry:last-of-type{border-bottom:0}
+.hours-entry>div:first-child{min-width:0;display:grid;gap:3px}
+.hours-entry>div:first-child strong{font-size:14px}
+.hours-entry>div:first-child span{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.hours-entry-actions{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.hours-entry-actions b{color:#1a5d40}
+.day-close-form{display:grid;gap:16px}
+.day-close-form>p{margin:0}
+.day-people-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.day-people-head h3{margin:0}
+#dayPersonRows{display:grid;gap:9px}
+.day-person-row{
+ display:grid;grid-template-columns:minmax(0,1.5fr) minmax(88px,.6fr) 40px;
+ align-items:end;gap:9px;background:#f6faf6;border:1px solid #dbe8dd;
+ border-radius:11px;padding:12px;
+}
+.day-person-row label{min-width:0}
+.day-person-row input{margin-top:5px}
+.day-remove-person{min-height:44px;min-width:39px}
+.day-close-summary{
+ display:grid;gap:6px;padding:13px 15px;border-radius:11px;
+ border:1px solid #d6e5d8;background:#eff7ef;
+}
+.day-close-summary strong{font:600 20px Georgia,serif;color:#1b553c}
+.day-close-summary span{font-size:12px;color:#5a7161}
+.day-save{min-height:48px}
+@media (max-width:980px){
+ .home-layout{grid-template-columns:1fr}
+ .home-aside{grid-template-columns:minmax(0,1fr) minmax(240px,.75fr)}
+}
+@media (max-width:767px){
+ .topbar{gap:7px}
+ .top-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;align-items:center}
+ .top-actions .sync{grid-column:1/-1}
+ .top-day-close,.top-quick-appointment{width:100%;min-width:0;min-height:43px;font-size:13px;padding:9px 7px}
+ .home-command{padding:13px 14px;gap:9px}
+ .home-command h2{font-size:20px}
+ .home-command-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}
+ .home-command-actions button{width:100%;min-width:0;font-size:12px;padding:9px 7px}
+ .home-layout{grid-template-columns:1fr;gap:12px}
+ .home-aside{grid-template-columns:1fr;gap:12px}
+ .home-deadlines,.home-schedule{padding:13px 15px}
+ .home-deadline{gap:9px;padding:12px 0}
+ .home-deadline-date{flex-basis:72px;font-size:10px}
+ .home-deadline-body strong{font-size:13px}
+ .home-deadline-body small{font-size:11px}
+ .home-schedule-day{padding:9px 0}
+ .home-hours{padding:14px 15px}
+ .hours-person-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .hours-person{padding:12px}
+ .hours-person strong{font-size:20px}
+ .hours-detail{padding:13px}
+ .hours-entry{align-items:flex-start}
+ .hours-entry-actions{gap:6px}
+ .hours-entry-actions b{font-size:13px}
+ .day-person-row{gap:6px;padding:9px;grid-template-columns:minmax(0,1fr) 87px 36px}
+ .day-person-row label{font-size:11px}
+ .day-person-row input{padding:10px 7px}
+ .day-remove-person{min-width:34px;padding:7px}
+}
+@media (max-width:360px){
+ .hours-person-grid{grid-template-columns:1fr}
+ .home-command-actions{grid-template-columns:1fr}
+ .day-person-row{grid-template-columns:minmax(0,1fr) 75px 30px}
+ .home-deadline-date{flex-basis:64px}
+}
