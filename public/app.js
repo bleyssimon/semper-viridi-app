@@ -255,7 +255,7 @@ function hours(){
  <section class="card hours-month-card">
   <div class="hours-month-summary">
    <div><span class="small muted">Totaal ${esc(monthLabel)}</span><strong>${hoursFmt(data.total)} <small>persoonsuren</small></strong></div>
-   <div><span class="small muted">Medewerkers</span><strong>${data.people.length}</strong></div>
+   <div><span class="small muted">Medewerkers</span><strong>${data.people.filter(person=>person.key!=='niet toegewezen').length}</strong></div>
    <div><span class="small muted">Registraties</span><strong>${data.registrations}</strong></div>
   </div>
   <div class="hours-month-persons">
@@ -543,7 +543,7 @@ async function saveDayClose(){
     s.entries.push({id:uid(),jobId,date,kind:'hours',source:'day-close',dayCloseId:batch,worker:p.name,title:'Gepresteerde uren',qty:p.qty,price:0,cost,includeOnInvoice:false,invoiced:false,note});
    }
   });
-  if(saved){closeModal();notice(people.length+' medewerkers geregistreerd op '+niceDate(date)+'.');}
+  if(saved){hoursMonth=date.slice(0,7);hoursWorkerKey=null;closeModal();if(page==='hours')render();notice(people.length+' medewerkers geregistreerd op '+niceDate(date)+'.');}
  }catch(e){notice(e.message,true)}
 }
 const saveBtn=name=>`<div class="toolbar" style="margin-top:19px"><button class="primary" data-action="${name}">Opslaan</button><button class="ghost" data-action="close-modal">Annuleren</button></div>`;
