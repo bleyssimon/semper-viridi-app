@@ -531,16 +531,39 @@ function openTeamRename(name){
  <button class="secondary" data-action="team-manage">Terug</button>
  </div></div>`);
 }
+
+function employeeNameError(value){
+ const name=cleanEmployeeName(value);
+ if(name.length<2||name.length>80)return 'Vul een naam van 2 tot 80 tekens in.';
+ if(employeeKey(name)==='ikzelf')return 'Gebruik de echte naam van de medewerker, niet de oude standaardnaam.';
+ return '';
+}
+async function saveNewEmployee(raw){
+ const name=cleanEmployeeName(raw),error=employeeNameError(name);
+ if(error){notice(error,true);return null}
+ if(knownTeamMembers().some(n=>employeeKey(n)===employeeKey(name))){
+  notice('Deze medewerker is al opgeslagen.',true);return null;
+ }
+ const saved=await commit(s=>{
+  s.settings.teamMembers??=[];
+  if(s.settings.teamMembers.some(n=>employeeKey(n)===employeeKey(name)))throw Error('Medewerker bestaat al.');
+  s.settings.teamMembers.push(name);
+ });
+ return saved?name:null;
+}
 function employeeSelectOptions(){
  return `<option value="">Kies medewerker…</option>${knownTeamMembers().map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('')}`;
 }
 function refreshDayEmployeeOptions(selectName=''){
  const items=[...document.querySelectorAll('.day-person-name')];
+ let newNameAssigned=false;
  for(const input of items){
   const before=input.value;
   input.innerHTML=employeeSelectOptions();
-  const match=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(before||selectName));
+  const candidate=before||(!newNameAssigned?selectName:'');
+  const match=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(candidate));
   if(match)input.value=match;
+  if(!before&&match)newNameAssigned=true;
  }
 }
 function dayPersonRow(name=''){
@@ -821,6 +844,65 @@ async function action(name,btn){const id=btn.dataset.id;
    ...groups.flatMap(([label,items])=>['',label,...items.map(x=>`${x.done?'☑':'☐'} ${x.title}`)])].filter(Boolean).join('\n');
   try{await navigator.clipboard.writeText(lines);notice('Meeneemlijst gekopieerd.')}
   catch(e){openModal('Kopieer meeneemlijst',`<textarea rows="14" readonly>${esc(lines)}</textarea>`)}
+  return
+ }
+
+
+ if(name==='team-manage'){openTeamManager();return}
+ if(name==='team-add'){
+  const added=await saveNewEmployee(val('teamNewName'));
+  if(added){openTeamManager();notice(added+' toegevoegd aan de medewerkerslijst.')}
+  return
+ }
+ if(name==='day-add-employee'){
+  const added=await saveNewEmployee(val('dayNewEmployeeName'));
+  if(added){
+   refreshDayEmployeeOptions(added);
+   const input=$('#dayNewEmployeeName');if(input)input.value='';
+   notice(added+' opgeslagen en geselecteerd.');
+  }
+  return
+ }
+ if(name==='team-edit'){openTeamRename(btn.dataset.name||'');return}
+ if(name==='team-save-rename'){
+  const old=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(val('teamOldName')));
+  const name=cleanEmployeeName(val('teamRenameName'));
+  if(!old)return notice('Oorspronkelijke medewerker niet meer gevonden.',true);
+  const error=employeeNameError(name);
+  if(error)return notice(error,true);
+  if(employeeKey(name)!==employeeKey(old)&&knownTeamMembers().some(n=>employeeKey(n)===employeeKey(name)))return notice('Een andere medewerker heeft deze naam al.',true);
+  const saved=await commit(s=>{
+   const index=s.settings.teamMembers?.findIndex(n=>employeeKey(n)===employeeKey(old))??-1;
+   if(index<0)throw Error('Medewerker niet gevonden.');
+   if(s.settings.teamMembers.some((n,i)=>i!==index&&employeeKey(n)===employeeKey(name)))throw Error('Deze naam bestaat al.');
+   s.settings.teamMembers[index]=name;
+   for(const entry of s.entries||[])if(canonicalKind(entry.kind)==='hours'&&employeeKey(entry.worker)===employeeKey(old))entry.worker=name;
+  });
+  if(saved){
+   if(hoursWorkerKey===employeeKey(old))hoursWorkerKey=employeeKey(name);
+   openTeamManager();notice('Naam aangepast; bestaande uren zijn behouden onder de nieuwe naam.');
+  }
+  return
+ }
+ if(name==='team-remove'){
+  const person=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(btn.dataset.name));
+  if(!person)return notice('Medewerker niet meer gevonden.',true);
+  if(!confirm('Medewerker “'+person+'” uit de keuzelijst verwijderen? Eerder geregistreerde uren blijven behouden.'))return;
+  const saved=await commit(s=>{s.settings.teamMembers=(s.settings.teamMembers||[]).filter(n=>employeeKey(n)!==employeeKey(person))});
+  if(saved){openTeamManager();notice('Medewerker uit de keuzelijst verwijderd. Bestaande uren blijven behouden.')}
+  return
+ }
+ if(name==='team-assign-legacy'){
+  const person=knownTeamMembers().find(n=>employeeKey(n)===employeeKey(val('teamLegacyTarget')));
+  if(!person)return notice('Kies eerst de medewerker aan wie de oude uren toebehoren.',true);
+  const previous=teamLegacyHours();
+  if(!previous.length)return notice('Er zijn geen oude uren meer om toe te wijzen.',true);
+  if(!confirm(previous.length+' oude urenregistraties aan “'+person+'” toewijzen? Dit wijzigt de persoonsnaam op die bestaande urenregels, niet de uren of bedragen.'))return;
+  const saved=await commit(s=>{
+   for(const entry of s.entries||[])if(canonicalKind(entry.kind)==='hours'&&employeeKey(entry.worker)==='ikzelf')entry.worker=person;
+   if(Array.isArray(s.settings.teamMembers))s.settings.teamMembers=s.settings.teamMembers.filter(n=>employeeKey(n)!=='ikzelf');
+  });
+  if(saved){hoursWorkerKey=employeeKey(person);openTeamManager();notice(previous.length+' oude urenregistraties toegewezen aan '+person+'.')}
   return
  }
 
