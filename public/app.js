@@ -204,7 +204,8 @@ function hoursMonthlyData(month){
   if(canonicalKind(entry.kind)!=='hours'||typeof entry.date!=='string'||entry.date.slice(0,7)!==month)continue;
   const quantity=Number(entry.qty);
   if(!Number.isFinite(quantity)||quantity<=0)continue;
-  const name=String(entry.worker||'').trim().replace(/\s+/g,' ')||'Niet toegewezen';
+  const original=String(entry.worker||'').trim().replace(/\s+/g,' ')||'Niet toegewezen';
+  const name=original.toLocaleLowerCase('nl-BE')==='ikzelf'?'Oude uren (nog toe te wijzen)':original;
   const key=name.toLocaleLowerCase('nl-BE');
   if(!peopleMap.has(key))peopleMap.set(key,{key,name,total:0,entries:[]});
   const person=peopleMap.get(key);
@@ -243,7 +244,7 @@ function hours(){
  const data=hoursMonthlyData(hoursMonth);
  const hoursFmt=n=>Number(n).toLocaleString('nl-BE',{minimumFractionDigits:0,maximumFractionDigits:2});
  const monthLabel=new Date(hoursMonth+'-01T12:00:00').toLocaleDateString('nl-BE',{month:'long',year:'numeric'});
- return `<div class="section-head hours-heading"><div><h2>Gepresteerde uren</h2><p class="small muted">Maandtotaal per medewerker. Tik op iemand om de werven en werkdagen te zien.</p></div><button class="primary" data-action="day-close">+ Dag afsluiten</button></div>
+ return `<div class="section-head hours-heading"><div><h2>Gepresteerde uren</h2><p class="small muted">Maandtotaal per medewerker. Tik op iemand om de werven en werkdagen te zien.</p></div><div class="toolbar hours-heading-actions"><button class="secondary" data-action="team-manage">Medewerkers beheren</button><button class="primary" data-action="day-close">+ Dag afsluiten</button></div></div>
  <div class="hours-month-toolbar">
   <div class="hours-month-navigation">
    <button type="button" class="secondary" data-action="hours-month-nav" data-shift="-1" aria-label="Vorige maand">‹</button>
@@ -559,12 +560,16 @@ function updateDayHoursTotal(){
 
 function openDayClose(jobId='',workDate=''){
  if(!state.jobs.length){notice('Maak eerst een werf aan voordat je uren registreert.',true);return}
- const optionsPeople=knownTeamMembers().map(n=>`<option value="${esc(n)}"></option>`).join('');
  const jobOptions=options([...state.jobs].sort((a,b)=>a.title.localeCompare(b.title,'nl')),'Selecteer de werf');
  openModal('Dag afsluiten',`<div class="day-close-form"><p class="small muted">Registreer de gepresteerde uren voor één werf. Je kunt later voor een andere werf nog een registratie toevoegen.</p>
  <div class="form-grid">${field('Werkdatum *','dayCloseDate','date',workDate||today())}${select('Werf *','dayCloseJob',jobOptions)}</div>
  <div class="day-people-head"><h3>Wie heeft er gewerkt?</h3><button class="secondary tiny" data-action="add-day-person">+ Medewerker</button></div>
- <datalist id="dayKnownPeople">${optionsPeople}</datalist><div id="dayPersonRows">${dayPersonRow('Ikzelf')}</div>
+ <div id="dayPersonRows">${dayPersonRow()}</div>
+ <div class="day-new-employee">
+   <label>Nieuwe medewerker opslaan<input id="dayNewEmployeeName" maxlength="80" autocomplete="off" placeholder="Naam toevoegen aan medewerkerslijst"></label>
+   <button class="secondary" data-action="day-add-employee">+ Naam opslaan</button>
+ </div>
+ <p class="small muted">Kies een opgeslagen naam. Nieuwe namen blijven ook voor volgende werkdagen beschikbaar.</p>
  <label>Opmerking (optioneel)<textarea id="dayCloseNote" maxlength="250" rows="2" placeholder="Bijv. snoeiwerken en groenafval"></textarea></label>
  <div class="day-close-summary"><strong id="dayCloseTotal">0 persoonsuren</strong><span>Uren worden intern opgeslagen, niet automatisch gefactureerd. De standaard interne arbeidskost is een schatting.</span></div>
  <button class="primary wide day-save" data-action="save-day-close">✓ Uren opslaan en dag afsluiten</button></div>`);
@@ -582,7 +587,8 @@ async function saveDayClose(){
    const name=row.querySelector('.day-person-name').value.trim().replace(/\s+/g,' ');
    const input=row.querySelector('.day-person-hours').value.trim().replace(',','.');
    const qty=Number(input);
-   need(name.length>=2&&name.length<=80,'Vul voor elke persoon een naam in (minstens 2 tekens).');
+   need(name.length>=2&&name.length<=80,'Kies voor elke persoon een opgeslagen medewerker.');
+   need(knownTeamMembers().some(n=>employeeKey(n)===employeeKey(name)),'Kies een opgeslagen medewerker uit de keuzelijst.');
    need(input!==''&&Number.isFinite(qty)&&qty>0&&qty<=24&&Math.abs(qty*4-Math.round(qty*4))<1e-8,'Vul voor elke persoon geldige uren in, in kwartieren (bijv. 7,5).');
    return {name,qty};
   });
@@ -596,9 +602,7 @@ async function saveDayClose(){
   if(repeats.length&&!confirm('Voor '+repeats.map(x=>x.name).join(', ')+' zijn voor deze werf en datum al uren geregistreerd. Wil je extra uren toevoegen?'))return;
   const batch=uid(),cost=Number(state.settings.internalCost)||0;
   const saved=await commit(s=>{
-   s.settings.teamMembers??=[];
    for(const p of people){
-    if(!['ikzelf',...s.settings.teamMembers.map(n=>n.toLocaleLowerCase('nl-BE'))].includes(p.name.toLocaleLowerCase('nl-BE')))s.settings.teamMembers.push(p.name);
     s.entries.push({id:uid(),jobId,date,kind:'hours',source:'day-close',dayCloseId:batch,worker:p.name,title:'Gepresteerde uren',qty:p.qty,price:0,cost,includeOnInvoice:false,invoiced:false,note});
    }
   });
