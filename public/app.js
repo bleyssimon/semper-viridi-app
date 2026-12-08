@@ -420,8 +420,31 @@ function entries(){
    ${expanded?`<div class="work-job-body"><div class="toolbar" style="margin-bottom:13px"><button class="primary tiny" data-action="entry" data-id="${esc(job.id)}" ${job.id==='missing'?'disabled':''}>+ Regel toevoegen</button><button class="secondary tiny" data-action="open-job-from-work" data-id="${esc(job.id)}" ${job.id==='missing'?'disabled':''}>Open werfdossier</button></div>${workRows(rows)}${financeSummary(revenue,cost)}</div>`:''}</section>`;
  }).join(''):'<section class="card empty"><p>Je hebt nog geen werven. Maak eerst een klant en een werf aan.</p><button class="primary" data-action="job">+ Nieuwe werf</button></section>'}`;
 }
-function quoteTotal(q){return (q.lines||[]).reduce((s,l)=>s+Number(l.qty)*Number(l.price),0)}
-function quotes(){return card(`<div class="section-head"><h2>Offertevoorstellen</h2><button class="primary" data-action="quote">+ Offerte maken</button></div><div class="table-wrap"><table><thead><tr><th>Nummer</th><th>Klant</th><th>Beschrijving</th><th>Totaal excl. btw</th><th>Status</th><th></th></tr></thead><tbody>${state.quotes.map(q=>`<tr><td>${esc(q.number)}</td><td>${esc(clientName(q.clientId))}</td><td>${esc(q.title)}</td><td>${fmt(quoteTotal(q))}</td><td><span class="pill">${esc(q.status)}</span></td><td><button class="secondary tiny" data-action="quote-status" data-id="${q.id}">Status</button> <button class="secondary tiny" data-action="quote-job" data-id="${q.id}">→ Werf</button> <button class="ghost tiny" data-action="print-quote" data-id="${q.id}">Afdrukken</button></td></tr>`).join('')||'<tr><td colspan="6">Nog geen offertes.</td></tr>'}</tbody></table></div>`)}
+function quoteTotal(q){return (q.lines||[]).reduce((sum,l)=>sum+(Number(l.qty)||0)*(Number(l.price)||0),0)}
+function nextQuoteNumber(quotes){
+ const numbers=new Set(quotes.map(q=>String(q.number||'').trim().toUpperCase()));
+ const max=quotes.reduce((highest,q)=>{
+  const match=/^OFF-(\d+)$/i.exec(String(q.number||'').trim());
+  return match?Math.max(highest,Number(match[1])):highest;
+ },0);
+ let number=max+1;
+ while(numbers.has('OFF-'+String(number).padStart(4,'0')))number++;
+ return 'OFF-'+String(number).padStart(4,'0');
+}
+function quoteEditButton(q){
+ const draft=q.status==='concept'||!q.status;
+ return `<button class="${draft?'primary':'secondary'} tiny" data-action="${draft?'edit-quote':'revise-quote'}" data-id="${esc(q.id)}">${draft?'Bewerken':'Herzien'}</button>`;
+}
+function quotes(){return card(`<div class="section-head"><div><h2>Offertevoorstellen</h2><p class="small muted">Pas concepten aan. Verzonden en aanvaarde voorstellen kun je als nieuwe conceptversie herzien, zodat de oorspronkelijke offerte bewaard blijft.</p></div><button class="primary" data-action="quote">+ Offerte maken</button></div><div class="table-wrap"><table class="quote-overview-table"><thead><tr><th>Nummer</th><th>Klant</th><th>Beschrijving</th><th>Totaal excl. btw</th><th>Status</th><th>Acties</th></tr></thead><tbody>${state.quotes.map(q=>`<tr>
+ <td><strong>${esc(q.number)}</strong>${q.revisionOf?`<small class="quote-revision-note">Herziening van ${esc(state.quotes.find(source=>source.id===q.revisionOf)?.number||'eerdere offerte')}</small>`:''}</td>
+ <td>${esc(clientName(q.clientId))}</td><td>${esc(q.title)}</td>
+ <td>${fmt(quoteTotal(q))}</td><td><span class="pill ${q.status==='accepted'?'amber':''}">${esc(q.status||'concept')}</span></td>
+ <td><div class="toolbar quote-row-actions">${quoteEditButton(q)}
+ ${q.status==='accepted'?'<span class="small muted">Aanvaard</span>':`<button class="secondary tiny" data-action="quote-status" data-id="${esc(q.id)}">Status</button>`}
+ <button class="secondary tiny" data-action="quote-job" data-id="${esc(q.id)}">→ Werf</button>
+ <button class="ghost tiny" data-action="print-quote" data-id="${esc(q.id)}">Afdrukken</button>
+ </div></td></tr>`).join('')||'<tr><td colspan="6">Nog geen offertes.</td></tr>'}</tbody></table></div>`)}
+
 function invoices(){return `${card(`<div class="section-head"><div><h2>Concepten voor Dexxter</h2><p class="small muted">Maak concepten uit nog niet gefactureerde werkbonnen. Definitieve uitgifte en Peppol gebeuren in Dexxter.</p></div><button class="primary" data-action="invoice">+ Factuurvoorstel</button></div><div class="table-wrap"><table><thead><tr><th>Referentie</th><th>Klant</th><th>Datum</th><th>Excl. btw</th><th>Status</th><th></th></tr></thead><tbody>${state.invoices.map(i=>`<tr><td>${esc(i.number)}</td><td>${esc(clientName(i.clientId))}</td><td>${niceDate(i.date)}</td><td>${fmt(i.total)}</td><td><span class="pill ${i.status==='accepted'?'amber':''}">${esc(i.status)}</span></td><td><button class="ghost tiny" data-action="print-invoice" data-id="${i.id}">PDF / print</button> <button class="secondary tiny" data-action="send-invoice" data-id="${i.id}">Naar Dexxter</button> ${i.status==='concept'?`<button class="danger tiny" data-action="delete-invoice-draft" data-id="${esc(i.id)}">Concept verwijderen</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6">Nog geen factuurvoorstellen.</td></tr>'}</tbody></table></div>`)}<div style="height:16px"></div><div class="warning-box"><strong>Belangrijk:</strong> een document mailen naar de Dexxter-inbox is nog geen Peppol-verzending. Verifieer in Dexxter de verwerking en factuurnummering. Automatisch mailen werkt pas nadat Microsoft Graph veilig is geconfigureerd.</div>`}
 
 const machineRatePresets=[["Holmac HZ30","Kluitsteker","u",30000,6000,10,100,250,10,3,"diesel","3.000–6.000 u (schatting)"],["New Holland TN90","Tractor","u",20000,8000,10,250,300,6,6,"diesel","6.000–12.000 u totaal (indicatie)"],["New Holland Boomer 30","Compacttractor","u",25000,7500,10,180,250,4,3.5,"diesel","3.500–7.000 u totaal (indicatie)"],["John Deere 1026R","Compacttractor","u",20000,6000,10,140,200,4,3,"diesel","3.500–7.000 u totaal (indicatie)"],["Volkswagen Crafter","Bestelwagen","km",48000,12000,7,25000,1800,0.12,9.5,"diesel","300.000–400.000 km totaal (indicatie)"],["Land Rover Defender","Terreinwagen","km",33000,15000,8,10000,1200,0.2,10.5,"diesel","250.000–350.000 km totaal (schatting)"],["Twintrailer","Aanhanger","km",9000,2000,10,9000,200,0.05,0,"geen","10–20 jaar (geen draaiurenteller)"],["John Deere X350R zitmaaier","Zitmaaier","u",4500,800,8,100,75,3,2.5,"benzine","500–1.500 u (schatting; 300 u garantie ≠ levensduur)"],["John Deere grasmaaier","Loopmaaier (type te bevestigen)","u",2000,300,7,90,30,2,1.2,"benzine","300–800 u (als benzine-loopmaaier)"]].map(x=>({
