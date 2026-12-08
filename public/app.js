@@ -460,22 +460,36 @@ function machinePlanFromForm(prefix,reading){
 }
 
 function machines(){
+ const alerts=machineMaintenanceAlerts();
+ const summary=alerts.length?`<section class="card maintenance-overview"><div class="section-head"><div><h2>🔧 Onderhoudsmeldingen</h2><p class="small muted">Meldingen verschijnen ook bovenaan de app zodra een beurt nadert.</p></div><span class="pill ${alerts.some(x=>x.priority>=2)?'red':'amber'}">${alerts.length} aandachtspunten</span></div>
+ ${alerts.map(a=>`<button class="maintenance-alert-item" data-action="focus-machine" data-id="${esc(a.machine.id)}"><span class="maintenance-severity ${a.priority>=2?'is-due':'is-soon'}">${esc(a.label)}</span><span><strong>${esc(a.machine.name)} · ${machineServiceLabels[a.kind]}</strong><small>${esc(a.when)}</small></span><span aria-hidden="true">›</span></button>`).join('')}</section>`:'';
  const cards=state.machines.map(m=>{
   const logs=state.machineLogs.filter(x=>x.machineId===m.id),total=logs.reduce((sum,l)=>sum+Number(l.cost||0),0),rate=machineRate(m);
   const unit=rate?.unit||m.unit||'u';
-  return card(`<div class="section-head"><div><h3>${esc(m.name)}</h3><span class="small muted">${esc(m.type||'Machine')}</span></div><span class="pill ${m.nextService&&m.nextService<today()?'red':'amber'}">${m.nextService?'Onderhoud '+niceDate(m.nextService):'Geen onderhoudsdatum'}</span></div>
-  ${rate?`<div class="machine-rate-cards"><div><small>Standaard interne kost</small><strong>${rateEuro(rate.internal)}<span>/${unit}</span></strong></div><div><small>Standaard verkoopprijs</small><strong>${rateEuro(rate.sale)}<span>/${unit}</span></strong></div></div>
-  <div class="machine-fuel-comparison" aria-label="Vergelijking met en zonder brandstof">
+  const plans=['minor','major'].map(kind=>{
+   const status=machineMaintenanceStatus(m,kind);
+   const name=machineServiceLabels[kind];
+   const p=m.maintenancePlans?.[kind];
+   return `<div class="maintenance-status-row"><div class="maintenance-status-content"><strong>${name}</strong>
+    ${status?`<span class="maintenance-severity ${status.priority>=2?'is-due':status.priority===1?'is-soon':'is-planned'}">${status.label}</span><small>${esc(status.when)}</small>`:'<small class="muted">Nog geen onderhoudsschema ingesteld</small>'}
+    ${p?.lastDate?`<small>Laatste beurt: ${niceDate(p.lastDate)}</small>`:''}</div>
+    <button class="secondary tiny" data-action="machine-log" data-id="${esc(m.id)}" data-service-type="${kind}">+ Uitgevoerd</button></div>`;
+  }).join('');
+  return `<section class="card machine-item-card" data-machine-id="${esc(m.id)}"><div class="section-head"><div><h3>${esc(m.name)}</h3><span class="small muted">${esc(m.type||'Machine')}</span></div><span class="pill ${m.nextService&&m.nextService<today()?'red':'amber'}">${m.nextService?'Oude onderhoudsdatum '+niceDate(m.nextService):'Machinefiche'}</span></div>
+   <div class="machine-maintenance-status">${plans}</div>
+   ${rate?`<div class="machine-rate-cards"><div><small>Standaard interne kost</small><strong>${rateEuro(rate.internal)}<span>/${unit}</span></strong></div><div><small>Standaard verkoopprijs</small><strong>${rateEuro(rate.sale)}<span>/${unit}</span></strong></div></div>
+   <div class="machine-fuel-comparison" aria-label="Vergelijking met en zonder brandstof">
     <div class="machine-fuel-option ${rate.includeFuel?'is-selected':''}"><strong>Met brandstof</strong><small>Intern: ${rateEuro(rate.internalWithFuel)}/${unit}</small><small>Verkoop: ${rateEuro(rate.saleWithFuel)}/${unit}</small>${rate.includeFuel?'<span class="machine-fuel-selected">Gekozen tarief</span>':''}</div>
     <div class="machine-fuel-option ${!rate.includeFuel?'is-selected':''}"><strong>Zonder brandstof</strong><small>Intern: ${rateEuro(rate.internalExFuel)}/${unit}</small><small>Verkoop: ${rateEuro(rate.saleExFuel)}/${unit}</small>${!rate.includeFuel?'<span class="machine-fuel-selected">Gekozen tarief</span>':''}</div>
-  </div>
-  <p class="small muted">Geschatte brandstof: ${rateEuro(rate.fuel)}/${unit} · ${esc(m.annualUse)} ${unit}/jaar · zonder bediener</p>`:'<div class="notice warn">Vul de kostenparameters in om een kostprijs per uur of kilometer te berekenen.</div>'}
-  <p class="small muted">${unit==='km'?esc(m.kilometres||0)+' km':esc(m.hours||0)+' draaiuren'} · ${fmt(total)} onderhoudskosten geregistreerd${m.expectedLife?' · '+esc(m.expectedLife):''}</p>
-  <div class="toolbar"><button class="primary tiny" data-action="edit-machine" data-id="${esc(m.id)}">Wijzig kostprijs</button><button class="secondary tiny" data-action="machine-log" data-id="${esc(m.id)}">+ Onderhoud</button><button class="secondary tiny" data-action="machine-hours" data-id="${esc(m.id)}">${unit==='km'?'Kilometers':'Draaiuren'}</button></div>
-  ${logs.slice(-3).reverse().map(l=>`<div class="list-row small"><span>${niceDate(l.date)} · ${esc(l.title)}</span><b>${fmt(l.cost)}</b></div>`).join('')}`);
+   </div><p class="small muted">Geschatte brandstof: ${rateEuro(rate.fuel)}/${unit} · ${esc(m.annualUse)} ${unit}/jaar · zonder bediener</p>`:'<div class="notice warn">Vul de kostenparameters in om een kostprijs per uur of kilometer te berekenen.</div>'}
+   <p class="small muted">${unit==='km'?esc(m.kilometres||0)+' km':esc(m.hours||0)+' draaiuren'} · ${fmt(total)} onderhoudskosten geregistreerd${m.expectedLife?' · '+esc(m.expectedLife):''}</p>
+   <div class="toolbar machine-item-actions"><button class="primary tiny" data-action="edit-machine" data-id="${esc(m.id)}">Wijzig fiche / schema</button><button class="secondary tiny" data-action="machine-log" data-id="${esc(m.id)}">+ Onderhoud / kost</button><button class="secondary tiny" data-action="machine-hours" data-id="${esc(m.id)}">${unit==='km'?'Kilometers':'Draaiuren'}</button><button class="danger tiny" data-action="delete-machine" data-id="${esc(m.id)}">Verwijder machine</button></div>
+   ${logs.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,4).map(l=>`<div class="list-row small"><span>${niceDate(l.date)} · ${esc(machineServiceLabels[l.serviceType]||l.title)}${l.serviceType?' · '+esc(l.title):''}${l.reading!=null?' · '+esc(l.reading)+' '+esc(l.unit||unit):''}</span><b>${fmt(l.cost)}</b></div>`).join('')}
+   </section>`;
  });
- return `<div class="section-head"><div><h2>Machinepark & kostprijzen</h2><p class="small muted">Interne en verkoopprijzen excl. btw, zonder chauffeur. De waarden blijven schattingen tot je jaarlijks gebruik, brandstof en onderhoud bevestigd zijn.</p></div><div class="toolbar"><button class="secondary" data-action="seed-machines">+ Jouw 9 machines laden</button><button class="primary" data-action="machine">+ Machine toevoegen</button></div></div>
- <div class="warning-box small machine-warning">Let op: de opgegeven bedragen worden als aankoopprijs excl. btw behandeld. Bij renting/leasing kies je in de machinefiche voor jaarlijkse rentingkost in plaats van afschrijving; tel beide niet tegelijk. De jaarlijkse draaiuren en kilometers zijn voorlopige aannames.</div>
+ return `<div class="section-head"><div><h2>Machinepark & onderhoud</h2><p class="small muted">Klein en groot onderhoud apart plannen, en per machine de interne en commerciële eenheidsprijzen beheren.</p></div><div class="toolbar"><button class="secondary" data-action="seed-machines">+ Jouw 9 machines laden</button><button class="primary" data-action="machine">+ Machine toevoegen</button></div></div>
+ ${summary}
+ <div class="warning-box small machine-warning">Stel voor elke machine zelf de onderhoudsintervallen in volgens de handleiding. Een melding verschijnt wanneer de tellerstand bereikt wordt, binnen de laatste 10% van het interval, of wanneer een onderhoudsdatum binnen 30 dagen valt. Dit zijn meldingen <strong>in de app</strong>, geen achtergrond-pushberichten. Aankoopwaarden, jaarlijkse inzet en kosten zijn deels nog ramingen.</div>
  <div class="grid two">${cards.join('')||card('<div class="empty">Nog geen machines. Je kunt je 9 opgegeven machines in één keer toevoegen.</div>')}</div>`;
 }
 function portal(){return `${card(`<h2>Klantenportaal</h2><p>Maak per klant een unieke, tijdelijk geldige link. De klant kan daarmee zijn eigen werfstatus, geplande afspraken en gedeelde documentenoverzichten bekijken. Interne marges en de gegevens van andere klanten zijn niet zichtbaar.</p><div class="warning-box">Portaallinks kunnen alleen worden aangemaakt wanneer de online database werkt. Deel links alleen met de bedoelde klant en controleer de informatie voordat je ze doorstuurt.</div><div class="stack" style="margin-top:16px">${state.clients.map(c=>`<div class="list-row"><b>${esc(c.name)}</b><button class="primary tiny" data-action="portal-link" data-id="${c.id}">Maak klantlink (14 dagen)</button></div>`).join('')||'<p class="muted">Voeg eerst een klant toe.</p>'}</div>`)}`}
