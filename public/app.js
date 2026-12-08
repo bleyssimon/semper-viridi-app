@@ -384,6 +384,81 @@ function machineRate(m){
 }
 function rateEuro(n){return fmt(n)}
 
+
+const machineServiceLabels={minor:'Klein onderhoud',major:'Groot onderhoud'};
+function machineReading(m){return Number(m.unit==='km'?m.kilometres:m.hours)||0}
+function machineReadingUnit(m){return m.unit==='km'?'km':'u'}
+function machineAddMonths(date,months){
+ const d=new Date(date+'T12:00:00');if(Number.isNaN(d.getTime()))return '';
+ const originalDay=d.getDate();
+ d.setDate(1);d.setMonth(d.getMonth()+Number(months||0));
+ const max=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();
+ d.setDate(Math.min(originalDay,max));
+ return dateString(d);
+}
+function machineMaintenanceStatus(m,kind,reference=today()){
+ const p=m.maintenancePlans?.[kind];
+ if(!p)return null;
+ const reading=machineReading(m),unit=machineReadingUnit(m);
+ const interval=Number(p.everyUnits)||0;
+ const nextAt=p.nextAt==null||p.nextAt===''?null:Number(p.nextAt);
+ const hasCounter=nextAt!==null&&Number.isFinite(nextAt)&&nextAt>=0;
+ const dueDate=typeof p.nextDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(p.nextDate)?p.nextDate:'';
+ if(!hasCounter&&!dueDate)return null;
+ const counterDiff=hasCounter?nextAt-reading:null;
+ const nearCounter=hasCounter&&counterDiff>0&&counterDiff<=Math.max(unit==='km'?250:10,interval*0.10);
+ const byCounterLate=hasCounter&&counterDiff<0;
+ const byCounterDue=hasCounter&&counterDiff===0;
+ const byDateLate=dueDate&&dueDate<reference;
+ const byDateDue=dueDate&&dueDate===reference;
+ const nearDate=dueDate&&dueDate>reference&&dueDate<=nextDate(reference,30);
+ const priority=byCounterLate||byDateLate?3:byCounterDue||byDateDue?2:nearCounter||nearDate?1:0;
+ const counterText=hasCounter?`bij ${nextAt.toLocaleString('nl-BE',{maximumFractionDigits:1})} ${unit}`:'';
+ const dateText=dueDate?'uiterlijk '+niceDate(dueDate):'';
+ return {kind,priority,label:priority===3?'Te laat':priority===2?'Onderhoud nodig':priority===1?'Binnenkort':'Gepland',
+  when:[counterText,dateText].filter(Boolean).join(' · '),
+  reading,remaining:counterDiff,unit,nextAt,dueDate};
+}
+function machineMaintenanceAlerts(){
+ const result=[];
+ for(const m of state.machines||[])for(const kind of ['minor','major']){
+  const status=machineMaintenanceStatus(m,kind);
+  if(status&&status.priority>0)result.push({machine:m,...status});
+ }
+ return result.sort((a,b)=>b.priority-a.priority||(a.kind==='major'?-1:1)||a.machine.name.localeCompare(b.machine.name,'nl'));
+}
+function updateMaintenanceTopAlert(){
+ const button=$('#maintenanceTopAlert');if(!button)return;
+ const alerts=machineMaintenanceAlerts();
+ button.classList.toggle('hidden',!alerts.length);
+ if(alerts.length){
+  const urgent=alerts.filter(x=>x.priority>=2).length;
+  button.textContent='🔧 '+urgent+' nodig'+(alerts.length>urgent?' · '+(alerts.length-urgent)+' binnenkort':'');
+  button.setAttribute('aria-label',urgent+' onderhoudsbeurten nodig, '+(alerts.length-urgent)+' binnenkort. Open Machinepark.');
+ }
+}
+function maintenancePlanFields(prefix,label,plan,unit){
+ const p=plan||{};
+ const suffix=unit==='km'?'km':'draaiuren';
+ return `<div class="maintenance-plan-settings"><h4>${label}</h4>
+ <div class="form-grid">
+ ${field('Om de hoeveel '+suffix+'? (0 = uit)','f'+prefix+'Interval','number',p.everyUnits??0,'min="0" step="1"')}
+ ${field('Om de hoeveel maanden? (0 = uit)','f'+prefix+'Months','number',p.everyMonths??0,'min="0" max="120" step="1"')}
+ ${field('Volgend onderhoud bij tellerstand','f'+prefix+'NextAt','number',p.nextAt??'','min="0" step="0.1" placeholder="Automatisch vanaf huidige stand"')}
+ ${field('Volgend onderhoud uiterlijk op','f'+prefix+'NextDate','date',p.nextDate||'')}
+ </div></div>`;
+}
+function machinePlanFromForm(prefix,reading){
+ const everyUnits=num('f'+prefix+'Interval'),everyMonths=num('f'+prefix+'Months');
+ const rawAt=val('f'+prefix+'NextAt'),nextDateValue=val('f'+prefix+'NextDate');
+ const nextAt=rawAt!==''?Number(rawAt):everyUnits>0?reading+everyUnits:null;
+ const nextDue=nextDateValue||(everyMonths>0?machineAddMonths(today(),everyMonths):'');
+ need(Number.isFinite(everyUnits)&&everyUnits>=0&&Number.isInteger(everyUnits),'Onderhoudsinterval moet een geheel positief aantal draaiuren of kilometers zijn.');
+ need(Number.isInteger(everyMonths)&&everyMonths>=0&&everyMonths<=120,'Maandinterval moet een geheel getal van 0 tot 120 zijn.');
+ need(nextAt===null||Number.isFinite(nextAt)&&nextAt>=0,'Vul een geldige tellerstand voor onderhoud in.');
+ return {everyUnits,everyMonths,nextAt,nextDate:nextDue};
+}
+
 function machines(){
  const cards=state.machines.map(m=>{
   const logs=state.machineLogs.filter(x=>x.machineId===m.id),total=logs.reduce((sum,l)=>sum+Number(l.cost||0),0),rate=machineRate(m);
