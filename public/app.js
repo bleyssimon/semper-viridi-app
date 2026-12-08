@@ -188,9 +188,9 @@ function dashboard(){
  }).join('');
  const hoursToday=state.entries.filter(e=>e.date===today()&&canonicalKind(e.kind)==='hours'&&e.worker).reduce((sum,e)=>sum+(Number(e.qty)||0),0);
  return `${mode==='demo'?`<section class="card demo-banner" style="border-left:4px solid #347956"><strong>Oefenomgeving</strong><span class="demo-description"> · Fictieve klanten, werven en werkbonnen. Gebruik Instellingen om oefengegevens te laden.</span><span class="demo-mobile-help">Alleen fictieve gegevens</span><button class="secondary tiny" data-action="load-examples">Laad voorbeelden</button></section>`:''}
- <section class="home-command"><div><span class="eyebrow">JOUW WERKDAG</span><h2>Wat moet er gebeuren?</h2><p class="small muted">${late?`${late} achterstallig · `:''}${dueToday?`${dueToday} vandaag · `:''}${active.length} open deadlines</p></div><div class="home-command-actions"><button class="primary" data-action="day-close">✓ Dag afsluiten</button><button class="secondary" data-page="hours">Urenoverzicht</button></div></section>
+
  <div class="home-layout">
-   <section class="card home-deadlines"><div class="section-head"><div><h2>Deadlines</h2><p class="small muted">Eerst wat het dringendst is</p></div><button class="secondary tiny" data-page="tasks">Bekijk alles</button></div>
+   <section class="card home-deadlines"><div class="section-head"><div><h2>Deadlines</h2><p class="small muted">${late?`${late} te laat · `:''}${dueToday?`${dueToday} vandaag · `:''}${active.length} open</p></div><button class="secondary tiny" data-page="tasks">Bekijk alles</button></div>
    ${active.length?`<div class="home-deadline-list">${deadlines}</div>`:'<div class="home-empty-success">✓ Geen open deadlines. Alles is bijgewerkt.</div>'}
    <div class="home-panel-foot"><button class="ghost tiny" data-action="task">+ Deadline toevoegen</button></div>
    </section>
