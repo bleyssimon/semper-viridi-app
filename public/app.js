@@ -437,7 +437,7 @@ function updateMaintenanceTopAlert(){
  button.classList.toggle('hidden',!alerts.length);
  if(alerts.length){
   const urgent=alerts.filter(x=>x.priority>=2).length;
-  button.textContent='🔧 '+urgent+' nodig'+(alerts.length>urgent?' · '+(alerts.length-urgent)+' binnenkort':'');
+  button.textContent='🔧 '+[urgent?urgent+' nodig':'',alerts.length>urgent?(alerts.length-urgent)+' binnenkort':''].filter(Boolean).join(' · ');
   button.setAttribute('aria-label',urgent+' onderhoudsbeurten nodig, '+(alerts.length-urgent)+' binnenkort. Open Machinepark.');
  }
 }
