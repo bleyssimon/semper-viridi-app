@@ -536,6 +536,7 @@ function employeeNameError(value){
  const name=cleanEmployeeName(value);
  if(name.length<2||name.length>80)return 'Vul een naam van 2 tot 80 tekens in.';
  if(employeeKey(name)==='ikzelf')return 'Gebruik de echte naam van de medewerker, niet de oude standaardnaam.';
+ if(['niet toegewezen','oude uren (nog toe te wijzen)'].includes(employeeKey(name)))return 'Deze naam is gereserveerd voor oude of niet-toegewezen uren. Kies de echte naam.';
  return '';
 }
 async function saveNewEmployee(raw){
