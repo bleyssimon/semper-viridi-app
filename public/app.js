@@ -487,7 +487,46 @@ function makeForm(action,context={}){
  if(action==='article'){const a=state.articles.find(x=>x.id===context.id);openModal(a?'Artikel wijzigen':'Nieuw artikel',`<input type="hidden" id="fArticleId" value="${esc(a?.id||'')}"><div class="form-grid">${field('Artikelnaam *','fName','text',a?.name||'')}${select('Type','fKind','<option value="materials">Materiaal / machine</option><option value="plants">Plantgoed</option><option value="hours">Dienst / arbeid</option>')}${field('Eenheid (bv. stuk, zak, m², uur)','fUnit','text',a?.unit||'stuk')}${field('Verkoopprijs excl. btw (€)','fPrice','number',a?.price??0,'min="0" step="0.01"')}${field('Aankoopkost excl. btw (€)','fCost','number',a?.cost??0,'min="0" step="0.01"')}<label class="full">Standaard bij gebruik op een werkbon<select id="fArticleBilling"><option value="invoice">Op factuur</option><option value="internal">Alleen interne kost</option></select></label></div>${saveBtn('save-article')}`);$('#fKind').value=canonicalKind(a?.kind||'materials');$('#fArticleBilling').value=a?.billableDefault===false?'internal':'invoice';}
  if(action==='quote'){openModal('Offertevoorstel',`<div class="form-grid">${select('Klant *','fClient',options(state.clients,'Kies klant'))}${field('Omschrijving *','fTitle')}${field('Datum','fDate','date',today())}</div><h3 style="margin-top:20px">Offertelijnen (excl. btw)</h3><div id="quoteLines"></div><button class="secondary tiny" data-action="add-line">+ Regel</button>${saveBtn('save-quote')}`);addLine()}
  if(action==='invoice'){const available=state.entries.filter(x=>!x.invoiced&&isBillable(x));let clients=[...new Set(available.map(x=>state.jobs.find(j=>j.id===x.jobId)?.clientId).filter(Boolean))].map(id=>state.clients.find(c=>c.id===id)).filter(Boolean);openModal('Factuurvoorstel uit werkbonnen',`<p class="muted small">Kies een klant. De app verzamelt uitsluitend nog niet gefactureerde werkbonregels waarvoor ‘Op factuur’ gekozen is. Interne kosten blijven in je projectnacalculatie.</p><div class="form-grid">${select('Klant *','fClient',options(clients,'Selecteer klant'))}${field('Datum','fDate','date',today())}</div><p class="warning-box small">Dit wordt alleen een concept. De definitieve btw-behandeling, factuurnummering en uitgifte beheer je in Dexxter.</p>${saveBtn('save-invoice')}`)}
- if(action==='machine'){openModal('Machine toevoegen',`<div class="form-grid">${field('Machinenaam *','fName')}${field('Categorie / type','fType')}${field('Draaiuren','fHours','number',0,'min="0" step="0.1"')}${field('Volgend onderhoud','fService','date')}</div>${saveBtn('save-machine')}`)}
+ if(action==='machine'){
+  const m=state.machines.find(x=>x.id===context.id);
+  openModal(m?'Machine en kostprijs wijzigen':'Nieuwe machine toevoegen',`<div class="machine-form"><input type="hidden" id="fMachineEditId" value="${esc(m?.id||'')}">
+  <h3>Machinegegevens</h3><div class="form-grid">
+  ${field('Machinenaam *','fName','text',m?.name||'')}
+  ${field('Categorie / type','fType','text',m?.type||'')}
+  <label>Rekeneenheid<select id="fMachineUnit"><option value="u">Per draaiuur</option><option value="km">Per kilometer</option></select></label>
+  ${field('Huidige draaiuren','fHours','number',m?.hours||0,'min="0" step="0.1"')}
+  ${field('Huidige kilometerstand','fKilometres','number',m?.kilometres||0,'min="0" step="1"')}
+  ${field('Volgend onderhoud','fService','date',m?.nextService||'')}
+  </div><h3>Kostprijsberekening</h3><div class="form-grid">
+  <label>Financiering<select id="fFunding"><option value="purchase">Eigendom / afschrijving</option><option value="renting">Renting / operationele lease</option></select></label>
+  ${field('Aankoopwaarde excl. btw (€)','fPurchasePrice','number',m?.purchasePrice??0,'min="0" step="0.01"')}
+  ${field('Verwachte restwaarde (€)','fResidualValue','number',m?.residualValue??0,'min="0" step="0.01"')}
+  ${field('Economische levensduur in jaren','fUsefulYears','number',m?.usefulYears??10,'min="0.1" step="0.5"')}
+  ${field('Verwacht gebruik per jaar (u of km)','fAnnualUse','number',m?.annualUse??100,'min="1" step="1"')}
+  ${field('Vaste jaarlasten excl. btw (€)','fFixedAnnual','number',m?.fixedAnnual??0,'min="0" step="1"')}
+  ${field('Onderhoud en herstellingen per eenheid (€)','fMaintenanceUnit','number',m?.maintenanceUnit??0,'min="0" step="0.01"')}
+  <label>Brandstof<select id="fFuelType"><option value="diesel">Diesel</option><option value="benzine">Benzine</option><option value="geen">Geen brandstof</option></select></label>
+  ${field('Verbruik (liter/uur of liter/100 km)','fFuelUse','number',m?.fuelUse??0,'min="0" step="0.1"')}
+  ${field('Brandstofprijs excl. btw (€ / liter)','fFuelPrice','number',m?.fuelPrice??1.50,'min="0" step="0.01"')}
+  ${field('Jaarlijkse renting / lease (€)','fLeaseAnnual','number',m?.annualLease??0,'min="0" step="1"')}
+  ${field('Gewenste brutomarge (%)','fMachineMargin','number',Math.round((m?.margin??0.30)*100),'min="0" max="90" step="1"')}
+  <label class="full">Technische levensduur (indicatie / nota)<input id="fExpectedLife" value="${esc(m?.expectedLife||'')}" maxlength="160" placeholder="Bv. 6.000–10.000 draaiuren totaal"></label>
+  </div>
+  <div class="machine-form-preview" id="machineRatePreview">Vul de gegevens in om de prijs te berekenen.</div>
+  <p class="small muted">De berekening is een economische raming zonder bediener, geen boekhoudkundige afschrijving. Bij renting geldt de jaarhuur in plaats van afschrijving en kapitaalkost. Verbruik en onderhoud zijn schattingen totdat je eigen metingen hebt.</p>
+  ${saveBtn('save-machine')}</div>`);
+  $('#fMachineUnit').value=m?.unit||'u';
+  $('#fFuelType').value=m?.fuelType||'diesel';
+  $('#fFunding').value=m?.funding||'purchase';
+  const refresh=()=>{
+   const candidate={unit:val('fMachineUnit'),purchasePrice:num('fPurchasePrice'),residualValue:num('fResidualValue'),usefulYears:num('fUsefulYears'),annualUse:num('fAnnualUse'),fixedAnnual:num('fFixedAnnual'),maintenanceUnit:num('fMaintenanceUnit'),fuelUse:num('fFuelUse'),fuelPrice:num('fFuelPrice'),annualLease:num('fLeaseAnnual'),funding:val('fFunding'),margin:num('fMachineMargin')/100};
+   const rate=machineRate(candidate),el=$('#machineRatePreview');
+   if(el)el.innerHTML=rate?`<strong>Intern: ${fmt(rate.internal)}/${rate.unit}</strong><strong>Verkoop: ${fmt(rate.sale)}/${rate.unit}</strong>`:'Controleer aankoopwaarde, restwaarde, levensduur en jaarlijks gebruik.';
+  };
+  $('#modalBody').addEventListener('input',refresh);
+  $('#modalBody').addEventListener('change',refresh);
+  refresh();
+ }
  if(action==='machine-log'){openModal('Machineonderhoud / kost',`<input type="hidden" id="fMachineId" value="${esc(context.id)}"><div class="form-grid">${field('Datum','fDate','date',today())}${field('Omschrijving *','fTitle')}${field('Bedrag (€)','fCost','number',0,'min="0" step="0.01"')}</div>${saveBtn('save-machine-log')}`)}
  if(action==='machine-hours'){let m=state.machines.find(x=>x.id===context.id);openModal('Draaiuren aanpassen',`<input type="hidden" id="fMachineId" value="${esc(context.id)}">${field('Draaiuren','fHours','number',m?.hours||0,'min="0" step="0.1"')}${field('Volgend onderhoud','fService','date',m?.nextService||'')}${saveBtn('save-machine-hours')}`)}
 }
@@ -510,7 +549,28 @@ async function submit(kind){try{let done=false;const values={};if(kind==='event'
  if(kind==='article'){need(val('fName'),'Vul een artikelnaam in.');const article={name:val('fName'),kind:canonicalKind(val('fKind')),unit:val('fUnit')||'stuk',price:num('fPrice'),cost:num('fCost'),billableDefault:val('fArticleBilling')==='invoice'},editId=val('fArticleId');done=await commit(s=>{if(editId){const a=s.articles.find(x=>x.id===editId);if(!a)throw Error('Artikel niet gevonden');Object.assign(a,article)}else{s.articles.push({id:uid(),...article})}});if(done){page='articles'}}
  if(kind==='quote'){need(val('fClient')&&val('fTitle'),'Vul klant en omschrijving in.');const lines=[...document.querySelectorAll('.line-editor')].map(el=>({title:el.querySelector('.line-desc').value.trim(),qty:Number(el.querySelector('.line-qty').value),price:Number(el.querySelector('.line-price').value)})).filter(l=>l.title&&l.qty>0);need(lines.length,'Voeg minstens één geldige offertelijn toe.');done=await commit(s=>s.quotes.push({id:uid(),number:'OFF-'+(s.quotes.length+1).toString().padStart(4,'0'),clientId:val('fClient'),title:val('fTitle'),date:val('fDate'),lines,status:'concept',total:lines.reduce((x,l)=>x+l.qty*l.price,0)}))}
  if(kind==='invoice'){const c=val('fClient');need(c,'Selecteer een klant met open werkbonnen.');const jobIds=new Set(state.jobs.filter(j=>j.clientId===c).map(j=>j.id));const rows=state.entries.filter(e=>jobIds.has(e.jobId)&&!e.invoiced&&isBillable(e));need(rows.length,'Geen factureerbare werkbonregels voor deze klant. Interne kosten worden niet opgenomen.');const newId=uid();done=await commit(s=>{s.invoices.push({id:newId,number:'CONCEPT-'+(s.invoices.length+1).toString().padStart(4,'0'),clientId:c,date:val('fDate'),entryIds:rows.map(e=>e.id),total:rows.reduce((v,e)=>v+entryTotal(e),0),status:'concept'});s.entries.forEach(e=>{if(rows.some(r=>r.id===e.id))e.invoiced=true})})}
- if(kind==='machine'){need(val('fName'),'Vul een machinenaam in.');done=await commit(s=>s.machines.push({id:uid(),name:val('fName'),type:val('fType'),hours:num('fHours'),nextService:val('fService')}))}
+ if(kind==='machine'){
+  need(val('fName'),'Vul een machinenaam in.');
+  const editId=val('fMachineEditId'),data={
+   name:val('fName'),type:val('fType'),unit:val('fMachineUnit'),
+   hours:num('fHours'),kilometres:num('fKilometres'),nextService:val('fService'),
+   purchasePrice:num('fPurchasePrice'),residualValue:num('fResidualValue'),usefulYears:num('fUsefulYears'),
+   annualUse:num('fAnnualUse'),fixedAnnual:num('fFixedAnnual'),maintenanceUnit:num('fMaintenanceUnit'),
+   fuelType:val('fFuelType'),fuelUse:num('fFuelUse'),fuelPrice:num('fFuelPrice'),
+   funding:val('fFunding'),annualLease:num('fLeaseAnnual'),
+   margin:num('fMachineMargin')/100,expectedLife:val('fExpectedLife'),assumptions:false
+  };
+  need(['u','km'].includes(data.unit),'Kies een geldige eenheid.');
+  need(data.annualUse>0&&data.fixedAnnual>=0&&data.maintenanceUnit>=0&&data.fuelUse>=0&&data.fuelPrice>=0,'Vul geldige jaarlijkse gebruiks- en kostencijfers in.');
+  need(data.margin>=0&&data.margin<.95,'Brutomarge moet tussen 0 en 94% liggen.');
+  if(data.funding==='renting')need(data.annualLease>0,'Vul de totale jaarlijkse renting-/leasekost in.');
+  else need(data.purchasePrice>0&&data.residualValue>=0&&data.residualValue<=data.purchasePrice&&data.usefulYears>0,'Controleer aankoopprijs, restwaarde en economische levensduur.');
+  need(machineRate(data),'De machineprijs kon niet worden berekend. Controleer je gegevens.');
+  done=await commit(s=>{
+   if(editId){const m=s.machines.find(x=>x.id===editId);if(!m)throw Error('Machine niet gevonden');Object.assign(m,data);}
+   else s.machines.push({id:uid(),...data});
+  });
+ }
  if(kind==='machine-log'){need(val('fTitle'),'Vul een omschrijving in.');done=await commit(s=>s.machineLogs.push({id:uid(),machineId:val('fMachineId'),date:val('fDate'),title:val('fTitle'),cost:num('fCost')}))}
  if(kind==='machine-hours'){done=await commit(s=>{const m=s.machines.find(x=>x.id===val('fMachineId'));m.hours=num('fHours');m.nextService=val('fService')})}
  if(done){closeModal();render();notice('Opgeslagen'+(mode==='demo'?' in deze browser.': ' in de online database.'))}}
