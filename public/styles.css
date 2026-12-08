@@ -312,3 +312,58 @@
  .day-person-row{grid-template-columns:minmax(0,1fr) 75px 30px}
  .home-deadline-date{flex-basis:64px}
 }
+
+
+/* v3.12: vertrekvoorbereiding op iPhone + desktop */
+.home-schedule-line{display:flex;align-items:center;gap:8px;min-width:0}
+.home-schedule-line .home-schedule-event{flex:1;min-width:0}
+.home-prepare-btn{min-height:43px;white-space:nowrap;flex-shrink:0}
+.prep-workflow{display:grid;gap:14px}
+.prep-workflow .detail-meta{font-size:13px}
+.prep-shortcuts{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.prep-shortcuts button{min-height:45px}
+.prep-panel{
+  border:1px solid #dce7dc;border-radius:12px;padding:15px 16px;
+  background:#fbfdfb;display:grid;gap:12px;min-width:0;
+}
+.prep-panel .section-head{margin:0;gap:10px}
+.prep-panel .section-head h3{margin:0 0 3px;color:#234f38;font-size:17px}
+.prep-panel .section-head p{margin:0}
+.prep-panel .progress{height:8px}
+.prep-ready{margin:0;font-size:13px;color:#237146;font-weight:650}
+.prep-groups{display:grid;gap:10px}
+.prep-group{border:1px solid #e3ebe3;border-radius:9px;background:#fff;padding:6px 12px}
+.prep-group h4{
+  margin:7px 0 4px;font-size:13px;color:#365f45;font-weight:750;
+  display:flex;gap:8px;align-items:center;
+}
+.prep-group h4 small{font-weight:500;font-size:11px;color:var(--muted)}
+.prep-group .packing-row{padding:9px 0}
+.prep-item-row:last-child{border-bottom:0}
+.prep-item-row .packing-check{min-height:36px;font-size:14px;line-height:1.35}
+.prep-item-row .packing-check input{width:21px;height:21px;min-width:21px}
+.prep-editor{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:end}
+.prep-editor label{min-width:0;font-size:12px}
+.prep-editor input,.prep-editor select{min-width:0}
+.prep-editor button{min-height:44px;white-space:nowrap}
+.prep-bottom-actions{border-top:1px solid #e6eee6;padding-top:12px}
+.prep-bottom-actions button{min-height:41px}
+@media (max-width:767px){
+ .home-schedule-line{align-items:flex-start;gap:6px}
+ .home-schedule-line .home-schedule-event{flex:1;min-width:0}
+ .home-prepare-btn{max-width:120px;white-space:normal;min-height:42px;padding:7px 8px;line-height:1.2}
+ .prep-workflow{gap:11px}
+ .prep-panel{padding:12px 11px;gap:10px}
+ .prep-panel .section-head h3{font-size:16px}
+ .prep-group{padding:5px 10px}
+ .prep-editor{grid-template-columns:minmax(0,1fr)}
+ .prep-editor button{width:100%}
+ .prep-shortcuts{grid-template-columns:1fr 1fr}
+ .prep-shortcuts button{font-size:13px;padding:9px 6px}
+ .prep-bottom-actions{justify-content:space-between}
+}
+@media (max-width:365px){
+ .home-schedule-line{display:block}
+ .home-prepare-btn{display:block;margin-left:auto;margin-top:3px}
+ .prep-shortcuts{grid-template-columns:1fr}
+}
