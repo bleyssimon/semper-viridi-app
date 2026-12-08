@@ -1201,7 +1201,7 @@ async function action(name,btn){const id=btn.dataset.id;
  }
 
  if(name==='job-prep'){openJobPrep(id,btn.dataset.event||'');return}
- if(name==='prep-open-job'){closeModal();selectedJobId=id;selectedSectionId=null;jobTab='parts';page='jobs';render();if(window.innerWidth<=767)window.scrollTo(0,0);return}
+ if(name==='prep-open-job'){closeModal();selectedJobId=id;selectedSectionId=null;jobTab='parts';page='jobs';render();if(window.innerWidth<=980)window.scrollTo(0,0);return}
  if(name==='prep-day-close'){openDayClose(id,btn.dataset.date||today());return}
  if(name==='prep-work-entry'){makeForm('entry',{id});return}
  if(name==='prep-toggle'){
@@ -1345,7 +1345,7 @@ async function action(name,btn){const id=btn.dataset.id;
  if(name==='hours-open-job'){
   if(!state.jobs.some(job=>job.id===id))return notice('Werf niet meer gevonden.',true);
   selectedJobId=id;jobTab='work';page='jobs';render();
-  if(window.innerWidth<=767)window.scrollTo(0,0);return
+  if(window.innerWidth<=980)window.scrollTo(0,0);return
  }
  if(name==='close-mobile-menu'){closeMobileMenu();return}
  if(name==='open-client'){selectedClientId=id;clientTab='details';clientSearch='';page='clients';render();return}
@@ -1475,14 +1475,14 @@ async function action(name,btn){const id=btn.dataset.id;
  if(name==='logout'){closeMobileMenu();clearSession();state=initState();mode='demo';$('#app').classList.add('hidden');$('#login').classList.remove('hidden');return}
 }
 document.addEventListener('input',e=>{if(e.target.closest('.day-person-row'))updateDayHoursTotal();if(e.target.id==='clientSearch'){clientSearch=e.target.value;const cursor=e.target.selectionStart;render();const el=$('#clientSearch');el?.focus();el?.setSelectionRange(cursor,cursor)}});
-document.addEventListener('click',async e=>{const btn=e.target.closest('[data-page],[data-action]');if(!btn)return;if(btn.dataset.page){closeMobileMenu();page=btn.dataset.page;render();if(window.innerWidth<=767)window.scrollTo(0,0);return}if(btn.dataset.action){e.preventDefault();await action(btn.dataset.action,btn)}});
+document.addEventListener('click',async e=>{const btn=e.target.closest('[data-page],[data-action]');if(!btn)return;if(btn.dataset.page){closeMobileMenu();page=btn.dataset.page;render();if(window.innerWidth<=980)window.scrollTo(0,0);return}if(btn.dataset.action){e.preventDefault();await action(btn.dataset.action,btn)}});
 document.addEventListener('change',e=>{
  if(e.target.closest('.day-person-row')&&e.target.classList.contains('day-person-name'))updateDayHoursTotal();
  if(e.target.id==='importFile'&&e.target.files?.[0])importBackup(e.target.files[0]);
 });
 $('#loginBtn').addEventListener('click',login);$('#demoBtn').addEventListener('click',demo);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMobileMenu()});
-window.addEventListener('resize',()=>{if(window.innerWidth>767)closeMobileMenu()});
+window.addEventListener('resize',()=>{if(window.innerWidth>980)closeMobileMenu()});
 start();
 
 

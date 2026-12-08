@@ -42,7 +42,7 @@
 
 /* iPhone layout v3.12: only presentation changes; storage and sync untouched */
 .mobile-bottom-nav,.mobile-menu-backdrop{display:none}
-@media (max-width:767px){
+@media (max-width:980px){
   html{width:100%;-webkit-text-size-adjust:100%}
   body{max-width:100%;overflow-x:hidden}
   .app{display:block;min-height:100vh;min-height:100dvh}
@@ -151,7 +151,7 @@
 
 /* Compact dashboard after first on-device screenshot (v3.12 preview) */
 .demo-mobile-help{display:none}
-@media (max-width:767px){
+@media (max-width:980px){
   .page{padding-top:calc(10px + env(safe-area-inset-top,0px))}
   .topbar{gap:7px;margin-bottom:12px}
   .topbar h1{margin-top:1px;line-height:1.15}
@@ -276,7 +276,7 @@
  .home-layout{grid-template-columns:1fr}
  .home-aside{grid-template-columns:minmax(0,1fr) minmax(240px,.75fr)}
 }
-@media (max-width:767px){
+@media (max-width:980px){
  .topbar{gap:7px}
  .top-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;align-items:center}
  .top-actions .sync{grid-column:1/-1}
@@ -348,7 +348,7 @@
 .prep-editor button{min-height:44px;white-space:nowrap}
 .prep-bottom-actions{border-top:1px solid #e6eee6;padding-top:12px}
 .prep-bottom-actions button{min-height:41px}
-@media (max-width:767px){
+@media (max-width:980px){
  /* A modal must cover the fixed bottom navigation and the side drawer. */
  .modal-layer{z-index:90}
  .toast{z-index:110}
@@ -394,7 +394,7 @@
  background:#edf6ed;padding:12px;
 }
 .machine-form-preview strong{font-size:15px;color:#174e35;overflow-wrap:anywhere}
-@media (max-width:767px){
+@media (max-width:980px){
  .machine-rate-cards{gap:7px}
  .machine-rate-cards>div{padding:10px 11px}
  .machine-rate-cards strong{font-size:21px}
@@ -425,7 +425,7 @@
 }
 .machine-preview-choice b{font-size:13px;color:#1c603e}
 .machine-preview-choice span{font-size:12px;color:#406f53}
-@media (max-width:767px){
+@media (max-width:980px){
  .machine-fuel-comparison{gap:7px}
  .machine-fuel-option{padding:10px}
  .machine-fuel-option small{font-size:11px}
@@ -439,7 +439,7 @@
 /* Machinekaarten: bewerken en veilig verwijderen */
 .machine-item-actions{margin-top:12px}
 .machine-item-actions .danger{margin-left:auto}
-@media (max-width:767px){
+@media (max-width:980px){
  .machine-item-actions .danger{margin-left:0}
  .machine-item-actions button{min-height:40px}
 }
@@ -524,7 +524,7 @@
 .hours-month-empty strong{font-size:16px}
 .hours-month-empty p{margin:8px 0 0}
 .hours-month-foot{padding:12px 20px;border-top:1px solid #e5eee7;margin:0}
-@media (max-width:767px){
+@media (max-width:980px){
  .hours-heading{align-items:flex-start}
  .hours-heading .primary{font-size:13px}
  .hours-month-toolbar{gap:7px;align-items:center}
@@ -590,7 +590,7 @@
 .day-new-employee label{font-size:12px}
 .day-people-head{flex-wrap:wrap}
 .day-person-row select{min-width:0;width:100%;font-size:16px;min-height:43px}
-@media (max-width:767px){
+@media (max-width:980px){
  .hours-heading-actions{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
  .hours-heading-actions button{width:100%;padding:8px 7px;font-size:12px;white-space:normal}
  .team-add-control,.day-new-employee,.team-legacy-controls{grid-template-columns:1fr}
@@ -611,7 +611,7 @@
 .day-close-cost{font:650 15px system-ui,-apple-system,sans-serif!important;color:#215b3c}
 .hours-worker-job-cost{color:#4b7957;font-size:11px;white-space:nowrap}
 .hours-worker-job-actions{flex-wrap:wrap}
-@media (max-width:767px){
+@media (max-width:980px){
  .team-add-control,.day-new-employee{grid-template-columns:minmax(0,1fr)}
  .hours-worker-job-cost{white-space:normal}
  .hours-worker-details-title{line-height:1.5}
@@ -650,7 +650,7 @@
 }
 .quote-total-summary span{font-size:14px;font-weight:650;color:#386b4c}
 .quote-total-summary strong{font:600 23px Georgia,serif;color:#205238}
-@media (max-width:767px){
+@media (max-width:980px){
  .quote-overview-table{min-width:700px}
  #modalLayer:has(.quote-form) .modal{width:100%;padding:16px 13px}
  .quote-editor-head{align-items:flex-start}
@@ -763,3 +763,18 @@
 .finance-unit-row small{display:block;font-size:11px;margin-top:3px}
 .finance-unit-row select{margin-top:3px}
 @media(max-width:500px){.finance-unit-row{grid-template-columns:1fr;gap:4px}.finance-unit-list{max-height:none}}
+
+/* Mobile production: keep scroll inside the calendar and tables; protect dialog
+   controls from the fixed navigation and iPhone home indicator. */
+@media (max-width:980px){
+  #content,.page,.card,.grid,.client-layout,.job-layout,.job-main{min-width:0}
+  .page{padding-left:max(14px,env(safe-area-inset-left,0px));padding-right:max(14px,env(safe-area-inset-right,0px))}
+  .calendar,.month-grid{width:100%;min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+  .calendar .cal-time,.calendar .cal-head,.calendar .cal-cell,.month-grid .day-cell{min-width:0}
+  .calendar{grid-template-columns:54px repeat(7,minmax(105px,1fr))}
+  .month-grid{grid-template-columns:repeat(7,minmax(95px,1fr))}
+  .modal-layer{z-index:80}
+  .modal{max-height:calc(100vh - 10px);max-height:calc(100dvh - env(safe-area-inset-top,0px) - 10px);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .toast{z-index:95}
+  .fin-table-wrap,.table-wrap{overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+}
