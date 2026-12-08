@@ -602,7 +602,7 @@ function makeForm(action,context={}){
   <label>Rekeneenheid<select id="fMachineUnit"><option value="u">Per draaiuur</option><option value="km">Per kilometer</option></select></label>
   ${field('Huidige draaiuren','fHours','number',m?.hours||0,'min="0" step="0.1"')}
   ${field('Huidige kilometerstand','fKilometres','number',m?.kilometres||0,'min="0" step="1"')}
-  ${field('Volgend onderhoud','fService','date',m?.nextService||'')}
+  ${field('Oude algemene onderhoudsdatum (optioneel)','fService','date',m?.nextService||'')}
   </div><h3>Kostprijsberekening</h3><div class="form-grid">
   <label>Financiering<select id="fFunding"><option value="purchase">Eigendom / afschrijving</option><option value="renting">Renting / operationele lease</option></select></label>
   ${field('Aankoopwaarde excl. btw (€)','fPurchasePrice','number',m?.purchasePrice??0,'min="0" step="0.01"')}
@@ -622,6 +622,10 @@ function makeForm(action,context={}){
   ${field('Gewenste brutomarge (%)','fMachineMargin','number',Math.round((m?.margin??0.30)*100),'min="0" max="90" step="1"')}
   <label class="full">Technische levensduur (indicatie / nota)<input id="fExpectedLife" value="${esc(m?.expectedLife||'')}" maxlength="160" placeholder="Bv. 6.000–10.000 draaiuren totaal"></label>
   </div>
+  <h3>Onderhoudsschema</h3>
+  <p class="small muted">Stel de intervallen zelf in volgens de handleiding. Je kunt op tellerstand, datum of beide plannen: de eerste grens die bereikt wordt geeft een melding. Bij een nieuw schema wordt de eerste tellergrens berekend vanaf de huidige stand en de eerste datum vanaf vandaag.</p>
+  ${maintenancePlanFields('Minor','Klein onderhoud',m?.maintenancePlans?.minor,m?.unit||'u')}
+  ${maintenancePlanFields('Major','Groot onderhoud',m?.maintenancePlans?.major,m?.unit||'u')}
   <div class="machine-form-preview" id="machineRatePreview">Vul de gegevens in om de prijs te berekenen.</div>
   <p class="small muted">Kies inclusief brandstof voor je volledige eigen machinekost, of exclusief wanneer brandstof afzonderlijk wordt aangerekend. Voeg brandstof niet nog eens toe aan een tarief dat ze al bevat. De tarieven zijn schattingen zonder bediener. Bij renting telt de jaarhuur in plaats van afschrijving en kapitaalkost.</p>
   ${saveBtn('save-machine')}</div>`);
@@ -686,6 +690,14 @@ async function submit(kind){try{let done=false;const values={};if(kind==='event'
   if(data.funding==='renting')need(data.annualLease>0,'Vul de totale jaarlijkse renting-/leasekost in.');
   else need(data.purchasePrice>0&&data.residualValue>=0&&data.residualValue<=data.purchasePrice&&data.usefulYears>0,'Controleer aankoopprijs, restwaarde en economische levensduur.');
   need(machineRate(data),'De machineprijs kon niet worden berekend. Controleer je gegevens.');
+  const currentMachine=state.machines.find(x=>x.id===editId);
+  const reading=machineReading(data);
+  const previousPlans=currentMachine?.maintenancePlans||{};
+  const newPlans={
+   minor:{...previousPlans.minor,...machinePlanFromForm('Minor',reading)},
+   major:{...previousPlans.major,...machinePlanFromForm('Major',reading)}
+  };
+  data.maintenancePlans=newPlans;
   done=await commit(s=>{
    if(editId){const m=s.machines.find(x=>x.id===editId);if(!m)throw Error('Machine niet gevonden');Object.assign(m,data);}
    else s.machines.push({id:uid(),...data});
