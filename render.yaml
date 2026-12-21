@@ -21,4 +21,6 @@ services:
       - key: SENDER_MAILBOX
         value: info@semperviridi.be
       - key: DEXXTER_INBOX
-        value: income.134732d37ccbb2@inbound.dexxter.be
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false

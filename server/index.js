@@ -10,8 +10,11 @@ app.disable('x-powered-by');
 app.set('trust proxy', 1);
 app.use(express.json({limit:'3mb'}));
 app.use((req,res,next)=>{res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');next()});
-const required=['SUPABASE_URL','SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY','AZURE_TENANT_ID','AZURE_CLIENT_ID','AZURE_CLIENT_SECRET','SENDER_MAILBOX','DEXXTER_INBOX','ALLOWED_USER_EMAIL'];
-const missing=required.filter(k=>!process.env[k]);
+const required=['SUPABASE_URL','SUPABASE_ANON_KEY','SUPABASE_SERVICE_ROLE_KEY','RESEND_API_KEY','SENDER_MAILBOX','DEXXTER_INBOX','ALLOWED_USER_EMAIL'];
+const missing=required.filter(k=>!process.env[k]?.trim());
+const mailReady=process.env.ENABLE_DEXXTER_SEND==='true' && !missing.length &&
+ /^income\.[a-z0-9_-]+@inbound\.dexxter\.be$/i.test(process.env.DEXXTER_INBOX) &&
+ /^info@semperviridi\.be$/i.test(process.env.SENDER_MAILBOX);
 if(missing.length) console.warn('Configuration incomplete. Missing:',missing.join(', '));
 const supabase=(!missing.includes('SUPABASE_URL')&&!missing.includes('SUPABASE_SERVICE_ROLE_KEY'))?createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{autoRefreshToken:false,persistSession:false}}):null;
 const authClient=(!missing.includes('SUPABASE_URL')&&!missing.includes('SUPABASE_ANON_KEY'))?createClient(process.env.SUPABASE_URL,process.env.SUPABASE_ANON_KEY,{auth:{autoRefreshToken:false,persistSession:false}}):null;
@@ -104,8 +107,8 @@ app.get('/api/portal/:token',async(req,res)=>{
  // Only non-sensitive public summaries; no internal costs, full notes, other customers.
  res.json({client:{name:client.name},jobs:jobs.map(j=>({id:j.id,title:j.title,status:j.status})),events:(st.events||[]).filter(e=>e.clientId===link.client_id||ids.has(e.jobId)).map(e=>({date:e.date,start:e.start,title:e.title})),quotes:(st.quotes||[]).filter(q=>q.clientId===link.client_id&&q.status==='sent').map(q=>({number:q.number,date:q.date,total:q.total,status:q.status})),invoices:(st.invoices||[]).filter(i=>i.clientId===link.client_id&&i.status==='final').map(i=>({number:i.number,date:i.date,total:i.total,status:i.status}))});
 });
-app.get('/api/config',(req,res)=>res.json({supabaseUrl:process.env.SUPABASE_URL||'',supabaseAnonKey:process.env.SUPABASE_ANON_KEY||'',sender:process.env.SENDER_MAILBOX||'',available:process.env.ENABLE_DEXXTER_SEND==='true'&&missing.length===0,cloudReady:!!(supabase&&authClient),nurseryAiReady:!!(supabase&&authClient)&&nurseryEnabled()}));
-app.get('/api/health',(req,res)=>res.json({status:'ok',cloudConfigured:!!(supabase&&authClient),mailEnabled:process.env.ENABLE_DEXXTER_SEND==='true'&&missing.length===0}));
+app.get('/api/config',(req,res)=>res.json({supabaseUrl:process.env.SUPABASE_URL||'',supabaseAnonKey:process.env.SUPABASE_ANON_KEY||'',sender:process.env.SENDER_MAILBOX||'',available:mailReady,cloudReady:!!(supabase&&authClient),nurseryAiReady:!!(supabase&&authClient)&&nurseryEnabled()}));
+app.get('/api/health',(req,res)=>res.json({status:'ok',cloudConfigured:!!(supabase&&authClient),mailEnabled:mailReady}));
 app.post('/api/nursery/chat',requireUser,createNurseryHandler());
 app.get('/api/dispatches',requireUser,async(req,res)=>{
  try{
@@ -113,37 +116,44 @@ app.get('/api/dispatches',requireUser,async(req,res)=>{
   if(error)throw error;res.json({dispatches:data});
  }catch(e){res.status(500).json({error:'Kan verzendregister niet laden.'})}
 });
-async function graphAccessToken(){
- const params=new URLSearchParams({client_id:process.env.AZURE_CLIENT_ID,client_secret:process.env.AZURE_CLIENT_SECRET,scope:'https://graph.microsoft.com/.default',grant_type:'client_credentials'});
- const response=await fetch(`https://login.microsoftonline.com/${encodeURIComponent(process.env.AZURE_TENANT_ID)}/oauth2/v2.0/token`,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:params,signal:AbortSignal.timeout(15000)});
- const json=await response.json();if(!response.ok||!json.access_token)throw Error('Microsoft token ophalen mislukt ('+response.status+').');return json.access_token;
-}
 app.post('/api/send-dexxter',requireUser,async(req,res)=>{
- if(process.env.ENABLE_DEXXTER_SEND!=='true'||missing.length)return res.status(503).json({error:'Dexxter-verzending staat uit of is nog niet geconfigureerd.'});
+ if(!mailReady)return res.status(503).json({error:'Dexxter-verzending staat uit of is nog niet geconfigureerd.'});
  let p;try{p=validateProposal(req.body)}catch(e){return res.status(400).json({error:e.message})}
  let pdf;try{pdf=await pdfForProposal(p)}catch(e){return res.status(500).json({error:'PDF kon niet worden opgebouwd.'})}
- if(pdf.length>=2_500_000)return res.status(413).json({error:'PDF is te groot voor eenvoudige Graph-bijlage.'});
+ if(pdf.length>=2_500_000)return res.status(413).json({error:'PDF is te groot voor verzending.'});
  const hash=crypto.createHash('sha256').update(JSON.stringify(p)).digest('hex');
  // The unique constraint is the idempotency lock, across processes/devices.
  const {error:insertError}=await supabase.from('mail_dispatch').insert({owner_id:req.user.id,invoice_id:p.invoiceId,document_sha256:hash,status:'sending',recipient:process.env.DEXXTER_INBOX,sender:process.env.SENDER_MAILBOX});
  if(insertError){if(insertError.code==='23505')return res.status(409).json({error:'Dit voorstel is eerder aangeboden voor verzending. Controleer het verzendregister; geen automatische tweede poging.'});return res.status(500).json({error:'Verzendregister niet beschikbaar; niets verstuurd.'})}
  try{
-  const token=await graphAccessToken();
-  const graph=await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(process.env.SENDER_MAILBOX)}/sendMail`,{
-   method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-   body:JSON.stringify({message:{subject:`Semper Viridi — CONCEPT ${p.ref} — ${p.client}`,
-    body:{contentType:'Text',content:`Factuurvoorstel ${p.ref} voor ${p.client} in bijlage. Dit is een concept. Gelieve de definitieve verwerking en eventuele Peppol-verzending in Dexxter te controleren.\n\nSemper Viridi`},
-    toRecipients:[{emailAddress:{address:process.env.DEXXTER_INBOX}}],
-    attachments:[{'@odata.type':'#microsoft.graph.fileAttachment',name:`concept-${p.ref.replace(/[^\w-]/g,'_')}.pdf`,contentType:'application/pdf',contentBytes:pdf.toString('base64')}]},saveToSentItems:true}),signal:AbortSignal.timeout(20000)
+  const response=await fetch('https://api.resend.com/emails',{
+   method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),
+   headers:{Authorization:'Bearer '+process.env.RESEND_API_KEY,'Content-Type':'application/json',
+    'Idempotency-Key':'dexxter/'+req.user.id+'/'+p.invoiceId},
+   body:JSON.stringify({
+    from:'Semper Viridi <'+process.env.SENDER_MAILBOX+'>',to:[process.env.DEXXTER_INBOX],
+    subject:'Semper Viridi — CONCEPT '+p.ref,
+    text:'Factuurvoorstel in bijlage. Controleer de verwerking in Dexxter. Geen definitieve factuur.',
+    attachments:[{filename:'concept-'+p.ref.replace(/[^\w-]/g,'_')+'.pdf',content:pdf.toString('base64')}]
+   })
   });
-  if(graph.status!==202){const description=(await graph.text()).slice(0,400);await supabase.from('mail_dispatch').update({status:'failed',graph_status:graph.status,error_message:description,updated_at:new Date().toISOString()}).eq('owner_id',req.user.id).eq('invoice_id',p.invoiceId);return res.status(502).json({error:`Microsoft Graph weigerde het bericht (${graph.status}). Controleer het register vóór een nieuwe poging.`})}
-  const {error:updated}=await supabase.from('mail_dispatch').update({status:'accepted',graph_status:202,updated_at:new Date().toISOString()}).eq('owner_id',req.user.id).eq('invoice_id',p.invoiceId);
-  if(updated)return res.status(202).json({status:'accepted',warning:'Graph accepteerde het bericht, maar het register kon niet worden bijgewerkt. Niet opnieuw versturen.'});
-  res.status(202).json({status:'accepted',message:'Microsoft Graph heeft het bericht geaccepteerd. Controleer ontvangst in Dexxter.'});
- }catch(e){
-  // Network timeout may occur AFTER Graph accepted the send. Never retry automatically.
-  await supabase.from('mail_dispatch').update({status:'uncertain',error_message:clampText(e.message,300),updated_at:new Date().toISOString()}).eq('owner_id',req.user.id).eq('invoice_id',p.invoiceId);
-  res.status(502).json({error:'Verzendresultaat onzeker. Controleer Outlook Verzonden items en Dexxter voordat je iets opnieuw verstuurt.'});
+  const record=async(status,error_message=null)=>supabase.from('mail_dispatch')
+   .update({status,error_message,updated_at:new Date().toISOString()})
+   .eq('owner_id',req.user.id).eq('invoice_id',p.invoiceId);
+  if(response.status>=400 && response.status<500 && ![408,409].includes(response.status)){
+   await record('failed','Resend HTTP '+response.status);
+   return res.status(502).json({error:'Resend weigerde de verzending (HTTP '+response.status+'). Controleer de domeinverificatie, sleutel en het verzendregister.'});
+  }
+  if(!response.ok || !(await response.json())?.id)throw Error('Geen zekere bevestiging');
+  const {error:updated}=await record('accepted');
+  res.status(202).json({status:'accepted',message:updated?
+    'Resend accepteerde de mail maar het verzendregister is niet bijgewerkt. Niet opnieuw versturen. Controleer Dexxter.':
+    'Resend accepteerde de mail. Controleer ontvangst in de Dexxter-inbox.'});
+ }catch{
+  try {
+   await supabase.from('mail_dispatch').update({status:'uncertain',error_message:'Controleer Resend en Dexxter.',updated_at:new Date().toISOString()}).eq('owner_id',req.user.id).eq('invoice_id',p.invoiceId);
+  }catch{}
+  res.status(502).json({error:'Verzendresultaat onzeker. Controleer Resend en Dexxter. Niet opnieuw versturen.'});
  }
 });
 app.use(express.static('public',{extensions:['html']}));
